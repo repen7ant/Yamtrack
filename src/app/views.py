@@ -978,18 +978,26 @@ def statistics(request):
         end_date,
     )
 
+    # Seasons still feed consumption (episodes watched) but not the charts
+    chart_media, chart_count = user_media, media_count
+    if not settings.STATISTICS_SEASONS:
+        season = MediaTypes.SEASON.value
+        chart_media = {k: v for k, v in user_media.items() if k != season}
+        chart_count = {k: v for k, v in media_count.items() if k != season}
+        chart_count["total"] -= media_count.get(season, 0)
+
     # Calculate all statistics from the retrieved data
     media_type_distribution = stats.get_media_type_distribution(
-        media_count,
+        chart_count,
     )
-    score_distribution, top_rated = stats.get_score_distribution(user_media)
-    status_distribution = stats.get_status_distribution(user_media)
+    score_distribution, top_rated = stats.get_score_distribution(chart_media)
+    status_distribution = stats.get_status_distribution(chart_media)
     status_pie_chart_data = stats.get_status_pie_chart_data(
         status_distribution,
     )
     consumption_stats = stats.get_consumption_stats(user_media, media_count)
 
-    total = media_count["total"]
+    total = chart_count["total"]
     in_progress_count = stats.get_status_total(
         status_distribution,
         Status.IN_PROGRESS.value,
@@ -1001,7 +1009,7 @@ def statistics(request):
     context = {
         "start_date": start_date,
         "end_date": end_date,
-        "media_count": media_count,
+        "media_count": chart_count,
         "media_type_distribution": media_type_distribution,
         "score_distribution": score_distribution,
         "top_rated": top_rated,

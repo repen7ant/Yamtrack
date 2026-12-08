@@ -13,6 +13,7 @@ def export_vars(request):  # noqa: ARG001
         "IMG_NONE": settings.IMG_NONE,
         "TRACK_TIME": settings.TRACK_TIME,
         "START_DATE_MEDIA_TYPES": settings.START_DATE_MEDIA_TYPES,
+        "STATISTICS_PROGRESS_CARDS": settings.STATISTICS_PROGRESS_CARDS,
         "LISTS_ENABLED": settings.LISTS_ENABLED,
         "CALENDAR_ENABLED": settings.CALENDAR_ENABLED,
         "NOTIFICATIONS_ENABLED": settings.NOTIFICATIONS_ENABLED,

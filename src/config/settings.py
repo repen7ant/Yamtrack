@@ -359,6 +359,13 @@ ALLOWED_MEDIA_TYPES = config(
 START_DATE_MEDIA_TYPES = config(
     "START_DATE_MEDIA_TYPES", default="tv,season,anime,book", cast=Csv()
 )
+STATISTICS_PROGRESS_CARDS = config(
+    "STATISTICS_PROGRESS_CARDS", default=False, cast=bool
+)
+STATISTICS_SEASONS = config("STATISTICS_SEASONS", default=False, cast=bool)
+CONSUMPTION_ITEM_COUNTS = config(
+    "CONSUMPTION_ITEM_COUNTS", default="tv,season,anime,book", cast=Csv()
+)
 LISTS_ENABLED = config("LISTS_ENABLED", default=False, cast=bool)
 CALENDAR_ENABLED = config("CALENDAR_ENABLED", default=False, cast=bool)
 NOTIFICATIONS_ENABLED = config("NOTIFICATIONS_ENABLED", default=False, cast=bool)

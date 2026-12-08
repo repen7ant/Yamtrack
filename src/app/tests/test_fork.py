@@ -6,7 +6,18 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from app.forms import get_form_class
-from app.models import TV, Item, MediaTypes, Movie, Sources, Status
+from app.models import (
+    TV,
+    Anime,
+    Book,
+    Episode,
+    Item,
+    MediaTypes,
+    Movie,
+    Season,
+    Sources,
+    Status,
+)
 from app.templatetags import app_tags
 
 FORK_MEDIA_TYPES = ["tv", "season", "movie", "anime", "book"]
@@ -246,7 +257,9 @@ class DatesTests(TestCase):
             title="Test Show",
             image="http://example.com/image.jpg",
         )
-        TV.objects.create(item=item, user=self.user, status=Status.IN_PROGRESS.value)
+        TV.objects.bulk_create(
+            [TV(item=item, user=self.user, status=Status.IN_PROGRESS.value)],
+        )
         response = self.client.get(
             reverse("medialist", args=[self.user.username, "tv"]),
             {"layout": "table"},
@@ -304,3 +317,150 @@ class DatesTests(TestCase):
         )
         self.assertContains(response, ">Started</label>")
         self.assertContains(response, ">Finished</label>")
+
+
+@override_settings(STATISTICS_PROGRESS_CARDS=False)
+class StatisticsCardsTests(TestCase):
+    """Statistics page shows only the average rating card."""
+
+    def setUp(self):
+        """Create a user and log in."""
+        self.credentials = {"username": "test", "password": "12345"}
+        self.user = get_user_model().objects.create_user(**self.credentials)
+        self.client.login(**self.credentials)
+
+    def test_only_average_rating_card(self):
+        """Completed, In Progress and % Rated cards are hidden."""
+        response = self.client.get(reverse("statistics"))
+        self.assertContains(response, "Average Rating")
+        self.assertNotContains(response, "Completed Items")
+        self.assertNotContains(response, "In Progress</h3>")
+        self.assertNotContains(response, "% Rated")
+
+
+ALL_TIME = {"start-date": "all", "end-date": "all"}
+
+
+@override_settings(
+    STATISTICS_SEASONS=False,
+    CONSUMPTION_ITEM_COUNTS=["tv", "season", "anime", "book"],
+)
+class StatisticsWithoutSeasonsTests(TestCase):
+    """Statistics charts count a TV show once, without its seasons."""
+
+    def setUp(self):
+        """Create a show with one rated season and a watched episode."""
+        self.credentials = {"username": "test", "password": "12345"}
+        self.user = get_user_model().objects.create_user(**self.credentials)
+        self.client.login(**self.credentials)
+        common = {
+            "media_id": "1668",
+            "source": Sources.TMDB.value,
+            "title": "Show",
+            "image": "none.jpg",
+        }
+        # bulk_create skips save() hooks that fetch metadata from TMDB
+        [tv] = TV.objects.bulk_create(
+            [
+                TV(
+                    item=Item.objects.create(media_type=MediaTypes.TV.value, **common),
+                    user=self.user,
+                    status=Status.IN_PROGRESS.value,
+                    score=7,
+                ),
+            ],
+        )
+        [season] = Season.objects.bulk_create(
+            [
+                Season(
+                    item=Item.objects.create(
+                        media_type=MediaTypes.SEASON.value,
+                        season_number=1,
+                        **common,
+                    ),
+                    related_tv=tv,
+                    user=self.user,
+                    status=Status.IN_PROGRESS.value,
+                    score=9,
+                ),
+            ],
+        )
+        Episode.objects.bulk_create(
+            [
+                Episode(
+                    item=Item.objects.create(
+                        media_type=MediaTypes.EPISODE.value,
+                        season_number=1,
+                        episode_number=1,
+                        **common,
+                    ),
+                    related_season=season,
+                    end_date=datetime(2025, 1, 1, tzinfo=UTC),
+                ),
+            ],
+        )
+
+    def test_charts_without_seasons(self):
+        """Distribution charts, average and top rated skip seasons."""
+        context = self.client.get(reverse("statistics"), ALL_TIME).context
+        self.assertEqual(context["media_type_distribution"]["labels"], ["TV Show"])
+        self.assertNotIn("TV Season", context["status_distribution"]["labels"])
+        score_labels = [d["label"] for d in context["score_distribution"]["datasets"]]
+        self.assertNotIn("TV Season", score_labels)
+        self.assertEqual(context["score_distribution"]["average_score"], 7)
+        self.assertEqual(len(context["top_rated"]), 1)
+
+    def test_consumption_counts(self):
+        """Consumption counts shows, seasons, anime and books, grouped by type."""
+        # season goes first in get_active_media_types when its flag is off
+        self.user.season_enabled = False
+        self.user.save()
+        Anime.objects.bulk_create(
+            [
+                Anime(
+                    item=Item.objects.create(
+                        media_id="1535",
+                        source=Sources.MAL.value,
+                        media_type=MediaTypes.ANIME.value,
+                        title="Death Note",
+                        image="none.jpg",
+                    ),
+                    user=self.user,
+                    status=Status.COMPLETED.value,
+                    progress=0,
+                ),
+            ],
+        )
+        Book.objects.bulk_create(
+            [
+                Book(
+                    item=Item.objects.create(
+                        media_id="OL1W",
+                        source=Sources.OPENLIBRARY.value,
+                        media_type=MediaTypes.BOOK.value,
+                        title="Dune",
+                        image="none.jpg",
+                    ),
+                    user=self.user,
+                    status=Status.COMPLETED.value,
+                    progress=228,
+                ),
+            ],
+        )
+        response = self.client.get(reverse("statistics"), ALL_TIME)
+        self.assertEqual(
+            [
+                (s["value"], s["noun"], s["group_label"], s["descriptor"])
+                for s in response.context["consumption_stats"]
+            ],
+            [
+                (1, "show", "TV", "TV Show watched"),
+                (1, "season", "TV", "TV Season watched"),
+                (1, "episode", "TV", "TV episode watched"),
+                (1, "anime", "Anime", "Anime watched"),
+                (1, "book", "Books", "Book read"),
+                (228, "pages", "Books", "Book pages read"),
+            ],
+        )
+        for label in ("TV", "Anime", "Books"):
+            self.assertContains(response, f">{label}</h3>", count=1)

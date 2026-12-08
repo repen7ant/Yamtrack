@@ -5,6 +5,7 @@ from collections import defaultdict
 
 from dateutil.relativedelta import relativedelta
 from django.apps import apps
+from django.conf import settings
 from django.db import models
 from django.db.models import (
     Prefetch,
@@ -429,6 +430,25 @@ def _consumption_descriptor(media_type, value, unit_noun):
     return f"{label} {unit_noun}{plural} {verb}"
 
 
+def _consumption_entry(media_type, value, descriptor, unit_noun=None):
+    """Build a consumption card entry, grouped by media type (seasons as TV)."""
+    group = MediaTypes.TV.value if media_type == MediaTypes.SEASON.value else media_type
+    noun = unit_noun or MediaTypes(media_type).label.split()[-1].lower()
+    if value != 1 and noun not in (MediaTypes.ANIME.value, MediaTypes.MANGA.value):
+        noun = f"{noun}s"
+    return {
+        "media_type": media_type,
+        "group": group,
+        "group_label": "TV"
+        if group == MediaTypes.TV.value
+        else app_tags.media_type_readable_plural(group),
+        "value": value,
+        "noun": noun,
+        "descriptor": descriptor,
+        "color": config.get_stats_color(media_type),
+    }
+
+
 def get_consumption_stats(user_media, media_count):
     """Aggregate how much of each media type the user has consumed.
 
@@ -439,7 +459,17 @@ def get_consumption_stats(user_media, media_count):
     get_user_media so movies aren't counted a second time.
     """
     results = []
-    for media_type, queryset in user_media.items():
+    for media_type in sorted(user_media, key=MediaTypes.values.index):
+        queryset = user_media[media_type]
+        count = media_count[media_type]
+        if media_type in settings.CONSUMPTION_ITEM_COUNTS and count:
+            label = (
+                MediaTypes(media_type).label
+                if count == 1
+                else app_tags.media_type_readable_plural(media_type)
+            )
+            verb = config.get_verb(media_type, past_tense=True)
+            results.append(_consumption_entry(media_type, count, f"{label} {verb}"))
         if media_type == MediaTypes.TV.value:
             continue
         computed = _consumed_value_and_unit(
@@ -451,12 +481,12 @@ def get_consumption_stats(user_media, media_count):
             continue
         value, unit_noun = computed
         results.append(
-            {
-                "media_type": media_type,
-                "value": value,
-                "descriptor": _consumption_descriptor(media_type, value, unit_noun),
-                "color": config.get_stats_color(media_type),
-            },
+            _consumption_entry(
+                media_type,
+                value,
+                _consumption_descriptor(media_type, value, unit_noun),
+                unit_noun,
+            ),
         )
 
     return results
