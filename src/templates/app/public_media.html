@@ -66,7 +66,11 @@
 
     {# Hero #}
     <div class="md:w-3/4 flex flex-col">
-      <h1 class="text-3xl font-bold mb-4 text-center md:text-start">{{ media.item }}</h1>
+      <h1 class="text-3xl font-bold {% if media.item.title_ru %}mb-1{% else %}mb-4{% endif %} text-center md:text-start">
+        {{ media.item }}
+        {% if media.item.year %}<span class="text-gray-400">({{ media.item.year }})</span>{% endif %}
+      </h1>
+      {% if media.item.title_ru %}<p class="text-xl text-gray-400 mb-4 text-center md:text-start">{{ media.item.title_ru }}</p>{% endif %}
 
       {% if genres %}
         <div class="flex flex-wrap gap-2 mb-4">
@@ -89,20 +93,37 @@
           </div>
         </div>
 
-        {% if media.item.provider_score or metadata.score %}
-          <div class="bg-[#2a2f35] p-3 rounded-lg w-30">
-            <h3 class="text-xs font-semibold text-gray-400 mb-1 text-center">{{ media.item.source|upper }} SCORE</h3>
-            <div class="flex items-center justify-center">
-              {% include "app/icons/star.svg" with classes="w-5 h-5 mr-1.5 text-yellow-400 fill-yellow-400" %}
-              <span class="text-lg font-bold text-white">{{ media.item.provider_score|default:metadata.score }}</span><span class="text-gray-400 ml-0.5 text-sm">/10</span>
+        {% with rating=media.item|public_rating %}
+          {% if rating %}
+            <div class="bg-[#2a2f35] p-3 rounded-lg w-30">
+              <h3 class="text-xs font-semibold text-gray-400 mb-1 text-center">{{ rating.label|upper }} SCORE</h3>
+              <div class="flex items-center justify-center">
+                {% include "app/icons/star.svg" with classes="w-5 h-5 mr-1.5 text-yellow-400 fill-yellow-400" %}
+                <span class="text-lg font-bold text-white">{{ rating.value }}</span><span class="text-gray-400 ml-0.5 text-sm">/10</span>
+              </div>
+              {% with votes=rating.votes|default:metadata.score_count %}
+                {% if votes %}
+                  <p class="text-xs text-gray-400 mt-0.5 text-center">{{ votes|intcomma }} vote{{ votes|pluralize }}</p>
+                {% endif %}
+              {% endwith %}
             </div>
-            {% if metadata.score_count %}
-              <p class="text-xs text-gray-400 mt-0.5 text-center">
-                {{ metadata.score_count|intcomma }} vote{{ metadata.score_count|pluralize }}
-              </p>
-            {% endif %}
-          </div>
-        {% endif %}
+          {% endif %}
+        {% endwith %}
+
+        {% if media.item.kinopoisk_rating is not None %}
+            <div class="bg-[#2a2f35] p-3 rounded-lg w-30">
+              <h3 class="text-xs font-semibold text-gray-400 mb-1 text-center">KINOPOISK</h3>
+              <div class="flex items-center justify-center">
+                {% include "app/icons/star.svg" with classes="w-5 h-5 mr-1.5 text-yellow-400 fill-yellow-400" %}
+                <span class="text-lg font-bold text-white">{{ media.item.kinopoisk_rating }}</span><span class="text-gray-400 ml-0.5 text-sm">/10</span>
+              </div>
+              {% if media.item.kinopoisk_votes %}
+                <p class="text-xs text-gray-400 mt-0.5 text-center">
+                  {{ media.item.kinopoisk_votes|intcomma }} vote{{ media.item.kinopoisk_votes|pluralize }}
+                </p>
+              {% endif %}
+            </div>
+          {% endif %}
       </div>
 
       {% if media.notes %}

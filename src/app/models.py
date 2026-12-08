@@ -89,6 +89,25 @@ class Item(CalendarTriggerMixin, models.Model):
         null=True,
         blank=True,
     )
+    year = models.PositiveSmallIntegerField(null=True, blank=True)
+    title_ru = models.TextField(blank=True, default="")
+    imdb_id = models.CharField(max_length=12, blank=True, default="")
+    imdb_rating = models.DecimalField(
+        max_digits=3,
+        decimal_places=1,
+        null=True,
+        blank=True,
+    )
+    imdb_votes = models.PositiveIntegerField(null=True, blank=True)
+    kinopoisk_id = models.PositiveIntegerField(null=True, blank=True)
+    kinopoisk_rating = models.DecimalField(
+        max_digits=3,
+        decimal_places=1,
+        null=True,
+        blank=True,
+    )
+    kinopoisk_votes = models.PositiveIntegerField(null=True, blank=True)
+    kinopoisk_updated_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         """Meta options for the model."""
@@ -188,13 +207,28 @@ class Item(CalendarTriggerMixin, models.Model):
         return normalized
 
     def update_from_metadata(self, metadata):
-        """Store genres and provider score; seasons and episodes use the TV show."""
+        """Store genres, score, year and IMDb id; seasons and episodes use the show."""
+        from app import item_metadata  # noqa: PLC0415 circular import
+
         if self.media_type in (MediaTypes.SEASON.value, MediaTypes.EPISODE.value):
             return
         self.genres = self.normalize_genres(self.media_type, metadata.get("genres"))
         # TMDB returns 0 for unknown scores
         self.provider_score = metadata.get("score") or None
-        self.save(update_fields=["genres", "provider_score"])
+        self.year = item_metadata.year_from_metadata(metadata)
+        self.imdb_id = item_metadata.imdb_id_from_metadata(metadata)
+        self.save(update_fields=["genres", "provider_score", "year", "imdb_id"])
+
+    def update_russian_title(self):
+        """Store the Russian title; provider errors keep the current one."""
+        from app import item_metadata  # noqa: PLC0415 circular import
+
+        try:
+            self.title_ru = item_metadata.fetch_russian_title(self)
+        except Exception:
+            logger.warning("Failed to fetch Russian title for %s", self, exc_info=True)
+            return
+        self.save(update_fields=["title_ru"])
 
     @classmethod
     def generate_manual_id(cls):
@@ -1686,6 +1720,8 @@ class Season(Media):
                 },
             )
             item.update_from_metadata(tv_metadata)
+            if not item.title_ru:
+                item.update_russian_title()
 
             tv = TV(
                 item=item,

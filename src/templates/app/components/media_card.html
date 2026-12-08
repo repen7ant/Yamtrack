@@ -45,6 +45,25 @@
       </div>
     {% endif %}
 
+    {% with rating=item|public_rating %}
+      {% if rating or item.kinopoisk_rating %}
+        <div class="absolute {% if media.repeats > 1 %}bottom-10{% else %}bottom-2{% endif %} right-2 flex flex-col gap-1">
+          {% if rating %}
+            <div class="bg-gray-900/90 text-white text-xs px-2 py-1 rounded-md flex items-center justify-between shadow-md">
+              <span class="text-gray-400 mr-1">{{ rating.label }}</span>
+              <span class="text-sm text-white">{{ rating.value }}</span>
+            </div>
+          {% endif %}
+          {% if item.kinopoisk_rating %}
+            <div class="bg-gray-900/90 text-white text-xs px-2 py-1 rounded-md flex items-center justify-between shadow-md">
+              <span class="text-gray-400 mr-1">KP</span>
+              <span class="text-sm text-white">{{ item.kinopoisk_rating }}</span>
+            </div>
+          {% endif %}
+        </div>
+      {% endif %}
+    {% endwith %}
+
     {% if media.repeats > 1 %}
       <div class="absolute sm:bottom-2 sm:right-2 sm:left-auto bottom-10 left-2 bg-gray-900/90 text-white text-xs px-2 py-1 rounded-md flex items-center shadow-md">
         {% include "app/icons/repeat.svg" with classes="w-4 h-4 text-slate-200 mr-1" %}
@@ -102,14 +121,22 @@
     {% endwith %}
   </div>
 
-  <div class="p-3 flex items-center gap-2">
-    <a href="{{ item_url }}"
-       class="text-sm font-semibold text-white hover:text-indigo-400 transition duration-300 line-clamp-1"
-       title="{{ title }}">{{ title }}</a>
-    {% if media.notes %}
-      <button class="ml-auto shrink-0 text-yellow-400 hover:scale-110 transition-transform cursor-pointer"
-              title="Read review"
-              @click="reviewOpen = true">{% include "app/icons/page-empty.svg" with classes="w-4 h-4" %}</button>
+  <div class="p-3">
+    <div class="flex items-center gap-2">
+      <a href="{{ item_url }}"
+         class="text-sm font-semibold text-white hover:text-indigo-400 transition duration-300 line-clamp-1"
+         title="{{ title }}">
+        {{ title }}
+        {% if item.year %}<span class="text-gray-400">({{ item.year }})</span>{% endif %}
+      </a>
+      {% if media.notes %}
+        <button class="ml-auto shrink-0 text-yellow-400 hover:scale-110 transition-transform cursor-pointer"
+                title="Read review"
+                @click="reviewOpen = true">{% include "app/icons/page-empty.svg" with classes="w-4 h-4" %}</button>
+      {% endif %}
+    </div>
+    {% if item.title_ru %}
+      <p class="mt-0.5 text-xs text-gray-400 line-clamp-1" title="{{ item.title_ru }}">{{ item.title_ru }}</p>
     {% endif %}
   </div>
 

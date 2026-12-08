@@ -1,12 +1,15 @@
+import gzip
 from datetime import UTC, datetime
-from io import StringIO
-from unittest.mock import patch
+from io import BytesIO, StringIO
+from unittest.mock import Mock, patch
 
+import requests
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
+from app import item_metadata
 from app.forms import get_form_class
 from app.models import (
     TV,
@@ -608,9 +611,10 @@ class ItemMetadataTests(TestCase):
         item.refresh_from_db()
         self.assertEqual(item.genres, [])
 
+    @patch("app.models.Item.update_russian_title")
     @patch("app.models.Item.fetch_releases")
     @patch("app.providers.services.get_media_metadata", return_value=MOVIE_METADATA)
-    def test_media_save_stores_metadata(self, _mock_metadata, _mock_releases):
+    def test_media_save_stores_metadata(self, _mock_metadata, _mock_releases, _ru):
         """Tracking a new movie stores its genres and score."""
         self.client.post(
             reverse("media_save"),
@@ -625,9 +629,10 @@ class ItemMetadataTests(TestCase):
         self.assertEqual(item.genres, ["Drama", "Crime"])
         self.assertEqual(float(item.provider_score), 8.7)
 
+    @patch("app.models.Item.update_russian_title")
     @patch("app.models.Item.fetch_releases")
     @patch("app.providers.services.get_media_metadata", return_value=MOVIE_METADATA)
-    def test_sync_metadata_stores_metadata(self, _mock_metadata, _mock_releases):
+    def test_sync_metadata_stores_metadata(self, _mock_metadata, _mock_releases, _ru):
         """Manual metadata sync refreshes genres and score."""
         item = self._item()
         self.client.post(
@@ -643,12 +648,15 @@ class ItemMetadataTests(TestCase):
         item.refresh_from_db()
         self.assertEqual(item.genres, ["Drama", "Crime"])
 
+    @patch("app.item_metadata.update_kinopoisk_ratings", return_value=0)
+    @patch("app.item_metadata.update_imdb_ratings", return_value=0)
+    @patch("app.models.Item.update_russian_title")
     @patch("app.providers.services.get_media_metadata")
-    def test_backfill_command(self, mock_metadata):
+    def test_backfill_command(self, mock_metadata, _ru, _imdb, _kp):
         """Backfill fills items without genres and skips the rest."""
         missing = self._item()
         failing = self._item(media_id="404")
-        filled = self._item(media_id="1", genres=["Comedy"])
+        filled = self._item(media_id="1", genres=["Comedy"], year=1999)
         season = self._item(MediaTypes.SEASON.value, season_number=1)
         manual = self._item(source=Sources.MANUAL.value, media_id="m1")
 
@@ -674,8 +682,11 @@ class ItemMetadataTests(TestCase):
         self.assertEqual(season.genres, [])
         self.assertEqual(manual.genres, [])
 
+    @patch("app.item_metadata.update_kinopoisk_ratings", return_value=0)
+    @patch("app.item_metadata.update_imdb_ratings", return_value=0)
+    @patch("app.models.Item.update_russian_title")
     @patch("app.providers.services.get_media_metadata")
-    def test_backfill_completed_anime_progress(self, mock_metadata):
+    def test_backfill_completed_anime_progress(self, mock_metadata, _ru, _imdb, _kp):
         """Completed anime imported with progress 0 get the full episode count."""
         mock_metadata.return_value = {"genres": ["Mystery"], "max_progress": 37}
         statuses = {
@@ -716,10 +727,10 @@ class MediaListFiltersTests(TestCase):
             profile_private=False,
         )
         movies = [
-            ("Heat", ["Drama", "Crime"], 9, 8.3),
-            ("Up", ["Drama", "Animation"], 7, 7.9),
-            ("Airplane!", ["Comedy"], 5, 6.5),
-            ("Unscored", ["Comedy"], None, None),
+            ("Heat", ["Drama", "Crime"], 9, 8.3, 1995),
+            ("Up", ["Drama", "Animation"], 7, 7.9, 2009),
+            ("Airplane!", ["Comedy"], 5, 6.5, 1980),
+            ("Unscored", ["Comedy"], None, None, None),
         ]
         Movie.objects.bulk_create(
             [
@@ -732,12 +743,13 @@ class MediaListFiltersTests(TestCase):
                         image="none.jpg",
                         genres=genres,
                         provider_score=rating,
+                        year=year,
                     ),
                     user=self.user,
                     status=Status.COMPLETED.value,
                     score=score,
                 )
-                for index, (title, genres, score, rating) in enumerate(movies)
+                for index, (title, genres, score, rating, year) in enumerate(movies)
             ],
         )
         self.url = reverse("medialist", args=[self.user.username, "movie"])
@@ -760,6 +772,11 @@ class MediaListFiltersTests(TestCase):
         """Public rating filter uses the provider score."""
         self.assertEqual(self.titles(rating_min="7.5"), ["Heat", "Up"])
 
+    def test_year_range(self):
+        """Release year range keeps items within bounds."""
+        self.assertEqual(self.titles(year_min="1990"), ["Heat", "Up"])
+        self.assertEqual(self.titles(year_min="1990", year_max="2000"), ["Heat"])
+
     def test_invalid_values_ignored(self):
         """Non-numeric bounds are ignored."""
         self.assertEqual(len(self.titles(score_min="abc", rating_min="NaN")), 4)
@@ -770,13 +787,19 @@ class MediaListFiltersTests(TestCase):
 
     def test_genre_options_and_layout_query(self):
         """Genre options come from the list; active filters are kept in links."""
-        response = self.client.get(self.url, {"genre": ["Drama"], "score_min": "7"})
+        response = self.client.get(
+            self.url,
+            {"genre": ["Drama"], "score_min": "7", "year_max": "2000"},
+        )
         self.assertEqual(
             response.context["genre_options"],
             ["Animation", "Comedy", "Crime", "Drama"],
         )
-        self.assertEqual(response.context["filter_query"], "&genre=Drama&score_min=7")
-        self.assertEqual(response.context["active_filter_count"], 2)
+        self.assertEqual(
+            response.context["filter_query"],
+            "&genre=Drama&score_min=7&year_max=2000",
+        )
+        self.assertEqual(response.context["active_filter_count"], 3)
 
     def test_next_page_keeps_filters(self):
         """Infinite scroll requests apply the same filters."""
@@ -915,3 +938,297 @@ class PublicHomeTests(TestCase):
         response = self.client.get(reverse("home"))
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, "app/home.html")
+
+
+def _gzip_tsv(rows):
+    """Return a gzip stream with an IMDb ratings TSV."""
+    lines = ["tconst\taverageRating\tnumVotes", *("\t".join(row) for row in rows)]
+    return BytesIO(gzip.compress("\n".join(lines).encode()))
+
+
+class ExtraMetadataTests(TestCase):
+    """Year, Russian title and IMDb rating stored on items."""
+
+    def _item(self, media_type=MediaTypes.MOVIE.value, **kwargs):
+        return Item.objects.create(
+            media_id=kwargs.pop("media_id", "157336"),
+            source=kwargs.pop("source", Sources.TMDB.value),
+            media_type=media_type,
+            title=kwargs.pop("title", "Interstellar"),
+            image="none.jpg",
+            **kwargs,
+        )
+
+    def test_year_from_metadata(self):
+        """The year comes from the first known date field."""
+        cases = [
+            ({"details": {"release_date": "2014-11-05"}}, 2014),
+            ({"details": {"first_air_date": "2008-01-20"}}, 2008),
+            ({"details": {"publish_date": "January 19, 2001"}}, 2001),
+            ({"details": {"release_date": None}}, None),
+            ({}, None),
+        ]
+        for metadata, year in cases:
+            self.assertEqual(item_metadata.year_from_metadata(metadata), year)
+
+    def test_update_from_metadata_stores_year_and_imdb_id(self):
+        """Year and IMDb id are stored from TMDB metadata."""
+        item = self._item()
+        item.update_from_metadata(
+            {
+                "details": {"release_date": "2014-11-05"},
+                "external_links": {
+                    "IMDb": "https://www.imdb.com/title/tt0816692/",
+                },
+            },
+        )
+        item.refresh_from_db()
+        self.assertEqual((item.year, item.imdb_id), (2014, "tt0816692"))
+
+    @patch("app.providers.services.api_request")
+    def test_russian_title_from_tmdb(self, mock_request):
+        """Movies take the Russian TMDB translation."""
+        mock_request.return_value = {
+            "translations": [
+                {"iso_639_1": "de", "data": {"title": "Interstellar"}},
+                {"iso_639_1": "ru", "data": {"title": "Интерстеллар"}},
+            ],
+        }
+        item = self._item()
+        item.update_russian_title()
+        item.refresh_from_db()
+        self.assertEqual(item.title_ru, "Интерстеллар")
+        self.assertIn("/movie/157336/translations", mock_request.call_args.args[2])
+
+    @patch("app.providers.services.api_request")
+    def test_russian_title_same_as_title_is_empty(self, mock_request):
+        """A translation equal to the original title isn't stored."""
+        mock_request.return_value = {
+            "translations": [{"iso_639_1": "ru", "data": {"title": "Interstellar"}}],
+        }
+        item = self._item()
+        item.update_russian_title()
+        self.assertEqual(item.title_ru, "")
+
+    @patch("app.providers.services.api_request")
+    def test_russian_title_translation_without_title(self, mock_request):
+        """A Russian translation without a title gives an empty title."""
+        mock_request.return_value = {
+            "translations": [{"iso_639_1": "ru", "data": {"overview": "..."}}],
+        }
+        item = self._item()
+        item.update_russian_title()
+        item.refresh_from_db()
+        self.assertEqual(item.title_ru, "")
+
+    @patch("app.providers.services.api_request")
+    def test_russian_title_from_shikimori(self, mock_request):
+        """Anime take the Russian title from Shikimori by MAL id."""
+        mock_request.return_value = {"russian": "Тетрадь смерти"}
+        item = self._item(
+            MediaTypes.ANIME.value,
+            media_id="1535",
+            source=Sources.MAL.value,
+            title="Death Note",
+        )
+        item.update_russian_title()
+        self.assertEqual(item.title_ru, "Тетрадь смерти")
+        self.assertIn("/api/animes/1535", mock_request.call_args.args[2])
+
+    @patch("app.providers.services.api_request")
+    def test_russian_title_failure_keeps_empty(self, mock_request):
+        """Provider errors leave the title empty instead of failing."""
+        mock_request.side_effect = requests.exceptions.ConnectionError
+        item = self._item()
+        with self.assertLogs("app.models", level="WARNING"):
+            item.update_russian_title()
+        self.assertEqual(item.title_ru, "")
+
+    @patch("app.item_metadata.requests.get")
+    def test_update_imdb_ratings(self, mock_get):
+        """Ratings from the IMDb dataset update items with a matching id."""
+        matched = self._item(imdb_id="tt0816692")
+        unmatched = self._item(media_id="1", imdb_id="tt0000001")
+        mock_get.return_value.raw = _gzip_tsv(
+            [("tt0000002", "5.0", "10"), ("tt0816692", "8.7", "2300000")],
+        )
+        self.assertEqual(item_metadata.update_imdb_ratings(), 1)
+        matched.refresh_from_db()
+        unmatched.refresh_from_db()
+        self.assertEqual(
+            (float(matched.imdb_rating), matched.imdb_votes),
+            (8.7, 2300000),
+        )
+        self.assertIsNone(unmatched.imdb_rating)
+
+    def test_public_rating(self):
+        """IMDb for movies/TV with TMDB fallback, provider score otherwise."""
+        movie = self._item(imdb_rating=8.7, provider_score=8.4)
+        no_imdb = self._item(media_id="2", provider_score=6.1)
+        anime = self._item(
+            MediaTypes.ANIME.value,
+            media_id="1535",
+            source=Sources.MAL.value,
+            provider_score=8.6,
+        )
+        ratings = [item_metadata.public_rating(i) for i in (movie, no_imdb, anime)]
+        self.assertEqual(
+            [(r["label"], float(r["value"])) for r in ratings],
+            [("IMDb", 8.7), ("TMDB", 6.1), ("MAL", 8.6)],
+        )
+
+    def test_rating_filter_prefers_imdb(self):
+        """The public rating filter uses IMDb before the provider score."""
+        user = get_user_model().objects.create_user(
+            username="test",
+            profile_private=False,
+        )
+        Movie.objects.bulk_create(
+            [
+                Movie(item=self._item(imdb_rating=8.7, provider_score=6.0), user=user),
+                Movie(
+                    item=self._item(media_id="2", imdb_rating=5.0, provider_score=9),
+                    user=user,
+                ),
+            ],
+        )
+        response = self.client.get(
+            reverse("medialist", args=["test", "movie"]),
+            {"rating_min": "8"},
+        )
+        titles = [media.item.imdb_rating for media in response.context["media_list"]]
+        self.assertEqual([float(t) for t in titles], [8.7])
+
+    @patch("app.item_metadata.update_kinopoisk_ratings", return_value=0)
+    @patch("app.item_metadata.update_imdb_ratings", return_value=0)
+    @patch("app.models.Item.update_russian_title")
+    @patch("app.providers.services.get_media_metadata")
+    def test_backfill_fills_new_fields(self, mock_metadata, mock_ru, mock_imdb, _kp):
+        """Backfill processes items without a year and refreshes IMDb ratings."""
+        mock_metadata.return_value = {
+            "genres": ["Drama"],
+            "details": {"release_date": "2014-11-05"},
+        }
+        item = self._item(genres=["Drama"])
+        call_command("backfill_item_metadata", stdout=StringIO())
+        item.refresh_from_db()
+        self.assertEqual(item.year, 2014)
+        mock_ru.assert_called_once()
+        mock_imdb.assert_called_once()
+
+
+def _kinopoisk_response(*args, **kwargs):
+    """Fake Kinopoisk API: search by IMDb id and film details."""
+    url = args[2]
+    if url.endswith("/films/258687"):
+        return {"ratingKinopoisk": 8.6, "ratingKinopoiskVoteCount": 900000}
+    imdb_id = kwargs["params"]["imdbId"]
+    if imdb_id == "tt0816692":
+        return {"items": [{"kinopoiskId": 409424, "ratingKinopoisk": 8.4}]}
+    if imdb_id == "tt9999999":
+        error = requests.exceptions.HTTPError()
+        error.response = Mock(status_code=402)
+        raise error
+    return {"items": []}
+
+
+@override_settings(KINOPOISK_API_KEY="key", KINOPOISK_DAILY_REQUESTS=10)
+class KinopoiskTests(TestCase):
+    """Kinopoisk ratings fetched within a daily request budget."""
+
+    def _item(self, media_id, **kwargs):
+        return Item.objects.create(
+            media_id=media_id,
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.MOVIE.value,
+            title=media_id,
+            image="none.jpg",
+            **kwargs,
+        )
+
+    @patch("app.providers.services.api_request", side_effect=_kinopoisk_response)
+    def test_new_item_found_by_imdb_id(self, mock_request):
+        """Items without a Kinopoisk id are looked up by IMDb id."""
+        item = self._item("157336", imdb_id="tt0816692")
+        self.assertEqual(item_metadata.update_kinopoisk_ratings(), 1)
+        item.refresh_from_db()
+        self.assertEqual(
+            (item.kinopoisk_id, float(item.kinopoisk_rating)),
+            (409424, 8.4),
+        )
+        self.assertIsNotNone(item.kinopoisk_updated_at)
+        self.assertEqual(mock_request.call_args.kwargs["headers"], {"X-API-KEY": "key"})
+
+    @patch("app.providers.services.api_request", side_effect=_kinopoisk_response)
+    def test_known_item_refreshed_by_id(self, _mock_request):
+        """Items with a Kinopoisk id get rating and votes from the film page."""
+        item = self._item("238", imdb_id="tt0068646", kinopoisk_id=258687)
+        item_metadata.update_kinopoisk_ratings()
+        item.refresh_from_db()
+        self.assertEqual(
+            (float(item.kinopoisk_rating), item.kinopoisk_votes),
+            (8.6, 900000),
+        )
+
+    @patch("app.providers.services.api_request", side_effect=_kinopoisk_response)
+    def test_not_found_moves_to_queue_end(self, _mock_request):
+        """Titles missing on Kinopoisk are marked so they aren't retried first."""
+        item = self._item("1", imdb_id="tt0000001")
+        item_metadata.update_kinopoisk_ratings()
+        item.refresh_from_db()
+        self.assertIsNone(item.kinopoisk_id)
+        self.assertIsNotNone(item.kinopoisk_updated_at)
+
+    @override_settings(KINOPOISK_DAILY_REQUESTS=1)
+    @patch("app.providers.services.api_request", side_effect=_kinopoisk_response)
+    def test_budget_and_order(self, mock_request):
+        """Never checked items go first and the daily budget is respected."""
+        old = self._item(
+            "238",
+            imdb_id="tt0068646",
+            kinopoisk_id=258687,
+            kinopoisk_updated_at=datetime(2025, 1, 1, tzinfo=UTC),
+        )
+        new = self._item("157336", imdb_id="tt0816692")
+        item_metadata.update_kinopoisk_ratings()
+        self.assertEqual(mock_request.call_count, 1)
+        new.refresh_from_db()
+        old.refresh_from_db()
+        self.assertEqual(new.kinopoisk_id, 409424)
+        self.assertIsNone(old.kinopoisk_rating)
+
+    @patch("app.providers.services.api_request", side_effect=_kinopoisk_response)
+    def test_quota_exceeded_stops(self, mock_request):
+        """A 402 response stops the run until the next day."""
+        self._item("1", imdb_id="tt9999999")
+        self._item("2", imdb_id="tt0816692")
+        with self.assertLogs("app.item_metadata", level="WARNING"):
+            self.assertEqual(item_metadata.update_kinopoisk_ratings(), 0)
+        self.assertEqual(mock_request.call_count, 1)
+
+    @override_settings(KINOPOISK_API_KEY="")
+    @patch("app.providers.services.api_request")
+    def test_disabled_without_key(self, mock_request):
+        """Without an API key nothing is requested."""
+        self._item("157336", imdb_id="tt0816692")
+        self.assertEqual(item_metadata.update_kinopoisk_ratings(), 0)
+        mock_request.assert_not_called()
+
+    def test_kinopoisk_filter(self):
+        """Media lists can be filtered by Kinopoisk rating."""
+        user = get_user_model().objects.create_user(
+            username="test",
+            profile_private=False,
+        )
+        Movie.objects.bulk_create(
+            [
+                Movie(item=self._item("1", kinopoisk_rating=8.4), user=user),
+                Movie(item=self._item("2", kinopoisk_rating=6.0), user=user),
+            ],
+        )
+        response = self.client.get(
+            reverse("medialist", args=["test", "movie"]),
+            {"kp_min": "8"},
+        )
+        titles = [media.item.title for media in response.context["media_list"]]
+        self.assertEqual(titles, ["1"])

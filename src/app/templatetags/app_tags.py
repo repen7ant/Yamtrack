@@ -9,7 +9,7 @@ from django.utils.html import format_html
 from unidecode import unidecode
 
 from app import config, helpers
-from app.models import MediaTypes, Sources, Status
+from app.models import Item, MediaTypes, Sources, Status
 from users.models import WATCH_PROVIDER_REGION_UNSET
 
 register = template.Library()
@@ -136,6 +136,16 @@ def source_readable(source):
 def media_type_readable(media_type):
     """Return the readable media type."""
     return MediaTypes(media_type).label
+
+
+@register.filter
+def public_rating(item):
+    """Return the public rating (IMDb, TMDB, MAL...) of a stored item."""
+    from app import item_metadata  # noqa: PLC0415 circular import
+
+    if not isinstance(item, Item):
+        return None
+    return item_metadata.public_rating(item)
 
 
 @register.simple_tag(takes_context=True)

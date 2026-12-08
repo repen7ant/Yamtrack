@@ -605,6 +605,14 @@ CELERY_BEAT_SCHEDULE = {
         "task": "Cleanup user messages",
         "schedule": 60 * 60 * 24,  # every 24 hours
     },
+    "update_imdb_ratings": {
+        "task": "Update IMDb ratings",
+        "schedule": crontab(hour=5, minute=0),  # dataset refreshes daily
+    },
+    "update_kinopoisk_ratings": {
+        "task": "Update Kinopoisk ratings",
+        "schedule": crontab(hour=6, minute=0),
+    },
 }
 
 IS_PROD = not any(cmd in sys.argv for cmd in ("runserver", "test"))
@@ -671,6 +679,10 @@ if SOCIALACCOUNT_ONLY:
 REGISTRATION = config("REGISTRATION", default=True, cast=bool)
 # anonymous visitors of / are redirected to this user's lists
 PUBLIC_USERNAME = config("PUBLIC_USERNAME", default="")
+
+# kinopoiskapiunofficial.tech key; Kinopoisk ratings are off without it
+KINOPOISK_API_KEY = config("KINOPOISK_API_KEY", default="")
+KINOPOISK_DAILY_REQUESTS = config("KINOPOISK_DAILY_REQUESTS", default=400, cast=int)
 if not REGISTRATION:
     ACCOUNT_ADAPTER = "users.account_adapter.NoNewUsersAccountAdapter"
 

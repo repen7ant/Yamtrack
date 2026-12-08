@@ -278,6 +278,7 @@ def media_list(request, username, media_type):
         "list_filters": filters,
         "genre_options": list_filters.genre_options(target_user, media_type),
         "has_ratings": list_filters.has_ratings(target_user, media_type),
+        "has_kinopoisk": list_filters.has_kinopoisk(target_user, media_type),
         "filter_query": list_filters.filter_query(filters),
         "active_filter_count": list_filters.active_count(filters),
     }
@@ -396,6 +397,15 @@ def media_details(request, source, media_type, media_id, title):  # noqa: ARG001
         source,
     )
     current_instance = user_medias[0] if user_medias else None
+    item = (
+        current_instance.item
+        if current_instance
+        else Item.objects.filter(
+            media_id=media_id,
+            source=source,
+            media_type=media_type,
+        ).first()
+    )
 
     if current_instance is not None:
         helpers.refresh_item_image_if_missing(
@@ -421,6 +431,7 @@ def media_details(request, source, media_type, media_id, title):  # noqa: ARG001
 
     context = {
         "media": media_metadata,
+        "item": item,
         "media_type": media_type,
         "user_medias": user_medias,
         "current_instance": current_instance,
@@ -560,6 +571,7 @@ def sync_metadata(request, source, media_type, media_id, season_number=None):
             },
         )
         item.update_from_metadata(metadata)
+        item.update_russian_title()
         title = metadata["title"]
         if season_number:
             title += f" - Season {season_number}"
@@ -722,6 +734,8 @@ def media_save(request):
             },
         )
         item.update_from_metadata(metadata)
+        if not item.title_ru:
+            item.update_russian_title()
         model = apps.get_model(app_label="app", model_name=media_type)
         instance = model(item=item, user=request.user)
 

@@ -30,8 +30,14 @@
     </td>
     <td class="p-2 pe-8 font-medium">
       <div class=" flex justify-between items-center">
-        <a href="{% entry_url media.item media %}"
-           class="hover:text-indigo-400 transition-colors line-clamp-1">{{ media.item }}</a>
+        <div class="min-w-0">
+          <a href="{% entry_url media.item media %}"
+             class="hover:text-indigo-400 transition-colors line-clamp-1">
+            {{ media.item }}
+            {% if media.item.year %}<span class="text-gray-400">({{ media.item.year }})</span>{% endif %}
+          </a>
+          {% if media.item.title_ru %}<p class="text-xs text-gray-400 font-medium line-clamp-1">{{ media.item.title_ru }}</p>{% endif %}
+        </div>
 
         {% if media.repeats > 1 %}
           <div class="flex items-center">
@@ -55,6 +61,24 @@
         </div>
       </td>
     {% endif %}
+
+    {% with rating=media.item|public_rating %}
+      <td class="p-2 text-center">
+        {% if rating %}
+          <p>
+            <span class="text-white">{{ rating.value }}</span>
+            <span class="text-xs text-gray-400">{{ rating.label }}</span>
+          </p>
+        {% endif %}
+        {% if media.item.kinopoisk_rating %}
+          <p>
+            <span class="text-white">{{ media.item.kinopoisk_rating }}</span>
+            <span class="text-xs text-gray-400">KP</span>
+          </p>
+        {% endif %}
+        {% if not rating and not media.item.kinopoisk_rating %}<span class="text-gray-500">-</span>{% endif %}
+      </td>
+    {% endwith %}
 
     {# Progress field #}
     {% if media_type != MediaTypes.MOVIE.value %}
