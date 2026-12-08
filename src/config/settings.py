@@ -356,6 +356,9 @@ ALLOWED_MEDIA_TYPES = config(
     default="tv,season,movie,anime,book",
     cast=Csv(),
 )
+START_DATE_MEDIA_TYPES = config(
+    "START_DATE_MEDIA_TYPES", default="tv,season,anime,book", cast=Csv()
+)
 LISTS_ENABLED = config("LISTS_ENABLED", default=False, cast=bool)
 CALENDAR_ENABLED = config("CALENDAR_ENABLED", default=False, cast=bool)
 NOTIFICATIONS_ENABLED = config("NOTIFICATIONS_ENABLED", default=False, cast=bool)

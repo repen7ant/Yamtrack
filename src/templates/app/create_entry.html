@@ -14,6 +14,7 @@
     {# djlint:off #}
     <form method="post" class="space-y-6" x-data="{
       mediaType: 'tv',
+      startDateTypes: {{ START_DATE_MEDIA_TYPES }},
       placeholderHtml: null,
 
       init() {
@@ -66,6 +67,7 @@
     
         // Movie, Anime, Manga, Game, Book fields
         else {
+          if (field === 'startDate') return this.startDateTypes.includes(this.mediaType);
           return ['title', 'image', 'score', 'progress', 'status', 'startDate', 'endDate', 'notes'].includes(field);
         }
       },
@@ -318,7 +320,7 @@
 
         <!-- Start Date field (Movie, Anime, Manga, Game, Book) -->
         <div x-show="showField('startDate')">
-          <label class="block text-sm font-medium mb-2 text-gray-300">Start Date</label>
+          <label class="block text-sm font-medium mb-2 text-gray-300">Started</label>
           <input class="w-full p-2 bg-[#39404b] rounded-md text-white border border-gray-600 focus:outline-none focus:ring-2 focus:ring-[#4a9eff] appearance-none"
                  name="start_date"
                  type="date"
@@ -327,7 +329,7 @@
 
         <!-- End Date field (Episode, Movie, Anime, Manga, Game, Book) -->
         <div x-show="showField('endDate')">
-          <label class="block text-sm font-medium mb-2 text-gray-300">End Date</label>
+          <label class="block text-sm font-medium mb-2 text-gray-300">Finished</label>
           <input class="w-full p-2 bg-[#39404b] rounded-md text-white border border-gray-600 focus:outline-none focus:ring-2 focus:ring-[#4a9eff] appearance-none"
                  name="end_date"
                  type="date"

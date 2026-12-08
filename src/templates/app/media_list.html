@@ -169,8 +169,8 @@
               {% if media_type != MediaTypes.MOVIE.value %}<th class="p-2 text-center">Progress</th>{% endif %}
               {% if media_type == MediaTypes.TV.value %}<th class="p-2 text-center">Last Watched</th>{% endif %}
               <th class="p-2 text-center">Status</th>
-              <th class="p-2 text-center">Start Date</th>
-              <th class="p-2 text-center">End Date</th>
+              {% if media_type in START_DATE_MEDIA_TYPES %}<th class="p-2 text-center">Started</th>{% endif %}
+              <th class="p-2 text-center">Finished</th>
             </tr>
           </thead>
           <tbody>

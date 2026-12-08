@@ -1,10 +1,12 @@
+from datetime import UTC, datetime
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
-from app.models import Item, MediaTypes, Movie, Sources, Status
+from app.forms import get_form_class
+from app.models import TV, Item, MediaTypes, Movie, Sources, Status
 from app.templatetags import app_tags
 
 FORK_MEDIA_TYPES = ["tv", "season", "movie", "anime", "book"]
@@ -148,3 +150,157 @@ class HiddenFeaturesTests(TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertNotContains(response, "lists_modal")
+
+
+@override_settings(START_DATE_MEDIA_TYPES=["tv", "season", "anime", "book"])
+class DatesTests(TestCase):
+    """Movies have no start date; dates are labeled Started and Finished."""
+
+    def setUp(self):
+        """Create a user with a started movie and log in."""
+        self.credentials = {"username": "test", "password": "12345"}
+        self.user = get_user_model().objects.create_user(**self.credentials)
+        self.client.login(**self.credentials)
+        self.item = Item.objects.create(
+            media_id="238",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.MOVIE.value,
+            title="Test Movie",
+            image="http://example.com/image.jpg",
+        )
+        self.movie = Movie.objects.create(
+            item=self.item,
+            user=self.user,
+            status=Status.IN_PROGRESS.value,
+            start_date=datetime(2021, 3, 4, 12, tzinfo=UTC),
+            end_date=datetime(2022, 5, 6, 12, tzinfo=UTC),
+            notes="Some notes",
+        )
+
+    def test_movie_form_without_start_date(self):
+        """Movie form has no start date field, anime and book keep it."""
+        self.assertNotIn("start_date", get_form_class("movie")().fields)
+        for media_type in ("anime", "book"):
+            self.assertIn("start_date", get_form_class(media_type)().fields)
+
+    def test_form_date_labels(self):
+        """Forms label dates as Started and Finished."""
+        for media_type in ("movie", "anime", "book"):
+            fields = get_form_class(media_type)().fields
+            self.assertEqual(fields["end_date"].label, "Finished")
+        start_field = get_form_class("anime")().fields["start_date"]
+        self.assertEqual(start_field.label, "Started")
+
+    def test_form_save_keeps_existing_start_date(self):
+        """Saving the movie form does not wipe the stored start date."""
+        form = get_form_class("movie")(
+            {
+                "media_type": "movie",
+                "source": Sources.TMDB.value,
+                "media_id": "238",
+                "status": Status.COMPLETED.value,
+            },
+            instance=self.movie,
+        )
+        self.assertTrue(form.is_valid(), form.errors)
+        form.save()
+        self.movie.refresh_from_db()
+        self.assertEqual(self.movie.start_date, datetime(2021, 3, 4, 12, tzinfo=UTC))
+
+    def test_movie_table_has_no_start_date(self):
+        """Movie table layout has no Start Date column."""
+        response = self.client.get(
+            reverse("medialist", args=[self.user.username, "movie"]),
+            {"layout": "table"},
+        )
+        self.assertContains(response, '<th class="p-2 text-center">Finished</th>')
+        self.assertNotContains(response, "End Date")
+        self.assertNotContains(response, "Started")
+        self.assertNotContains(response, "Start Date")
+        self.assertNotContains(response, "2021-03-04")
+
+    def test_selected_start_date_sort_stays_in_choices(self):
+        """A saved start date sort keeps its option so the label still renders."""
+        url = reverse("medialist", args=[self.user.username, "movie"])
+        response = self.client.get(url)
+        self.assertNotIn("start_date", dict(response.context["sort_choices"]))
+        self.assertEqual(dict(response.context["sort_choices"])["end_date"], "Finished")
+        response = self.client.get(url, {"sort": "start_date"})
+        self.assertIn("start_date", dict(response.context["sort_choices"]))
+
+    def test_tv_sort_labels(self):
+        """TV sort options use Started and Finished."""
+        response = self.client.get(
+            reverse("medialist", args=[self.user.username, "tv"]),
+        )
+        choices = dict(response.context["sort_choices"])
+        self.assertEqual(choices["start_date"], "Started")
+        self.assertEqual(choices["end_date"], "Finished")
+
+    def test_tv_table_has_start_date(self):
+        """TV table layout has Started and Finished columns."""
+        item = Item.objects.create(
+            media_id="1668",
+            source=Sources.TMDB.value,
+            media_type=MediaTypes.TV.value,
+            title="Test Show",
+            image="http://example.com/image.jpg",
+        )
+        TV.objects.create(item=item, user=self.user, status=Status.IN_PROGRESS.value)
+        response = self.client.get(
+            reverse("medialist", args=[self.user.username, "tv"]),
+            {"layout": "table"},
+        )
+        self.assertContains(response, '<th class="p-2 text-center">Started</th>')
+        self.assertContains(response, '<th class="p-2 text-center">Finished</th>')
+        self.assertNotContains(response, "Start Date")
+        self.assertNotContains(response, "End Date")
+
+    def test_movie_card_has_no_start_date(self):
+        """Movie grid card does not show the start date."""
+        response = self.client.get(
+            reverse("medialist", args=[self.user.username, "movie"]),
+            {"layout": "grid"},
+        )
+        self.assertContains(response, "Test Movie")
+        self.assertNotContains(response, "2021-03-04")
+
+    @patch("app.providers.services.get_media_metadata")
+    def test_movie_details_has_no_start_date(self, mock_get_metadata):
+        """Movie details page does not show the start date."""
+        mock_get_metadata.return_value = {
+            "media_id": "238",
+            "title": "Test Movie",
+            "media_type": MediaTypes.MOVIE.value,
+            "source": Sources.TMDB.value,
+            "image": "http://example.com/image.jpg",
+            "overview": "Test overview",
+            "release_date": "2023-01-01",
+        }
+        response = self.client.get(
+            reverse(
+                "media_details",
+                kwargs={
+                    "source": Sources.TMDB.value,
+                    "media_type": MediaTypes.MOVIE.value,
+                    "media_id": "238",
+                    "title": "test-movie",
+                },
+            ),
+        )
+        self.assertContains(response, "Some notes")
+        self.assertContains(response, "Finished:")
+        self.assertNotContains(response, "Ended:")
+        self.assertNotContains(response, "2021-03-04")
+        self.assertNotContains(response, "Started")
+
+    def test_create_entry_hides_start_date_for_movie(self):
+        """Manual entry shows Start Date only for allowed types."""
+        response = self.client.get(reverse("create_entry"))
+        self.assertContains(
+            response,
+            "startDateTypes: [&#x27;tv&#x27;, &#x27;season&#x27;, &#x27;anime&#x27;, "
+            "&#x27;book&#x27;]",
+        )
+        self.assertContains(response, ">Started</label>")
+        self.assertContains(response, ">Finished</label>")

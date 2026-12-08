@@ -13,14 +13,14 @@
       {% if media.status %}
         <div class="absolute top-2 left-2 bg-gray-900/90 text-white text-xs px-2 py-1 rounded-md flex items-center shadow-md">
           {% if media.status|status_config %}
-            <div class="w-4 h-4 {{ media.status|status_color }} {% if media.start_date or media.end_date %}mr-1.5{% endif %}">
+            <div class="w-4 h-4 {{ media.status|status_color }} {% if media.start_date and item.media_type in START_DATE_MEDIA_TYPES or media.end_date %}mr-1.5{% endif %}">
               {% include media.status|status_icon %}
             </div>
           {% endif %}
 
           {% if media.end_date is not None %}
             <span class="text-sm text-white">{{ media.end_date|date_format:user }}</span>
-          {% elif media.start_date is not None %}
+          {% elif media.start_date is not None and item.media_type in START_DATE_MEDIA_TYPES %}
             <span class="text-sm text-white">{{ media.start_date|date_format:user }}</span>
           {% endif %}
 

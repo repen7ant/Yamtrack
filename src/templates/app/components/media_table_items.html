@@ -67,12 +67,14 @@
 
     <td class="p-2 text-center">{{ media.status|media_status_readable }}</td>
 
+    {% if media_type in START_DATE_MEDIA_TYPES %}
     {% if media.start_date %}
       <td class="p-2 text-center">{{ media.start_date|date_format:target_user }}</td>
     {% else %}
       <td class="p-2 text-center">
         <span class="text-gray-500">-</span>
       </td>
+    {% endif %}
     {% endif %}
 
     {% if media.end_date %}

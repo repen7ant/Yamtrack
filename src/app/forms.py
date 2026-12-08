@@ -206,6 +206,16 @@ class MediaForm(forms.ModelForm):
     source = forms.CharField(widget=forms.HiddenInput(), required=True)
     media_id = forms.CharField(widget=forms.HiddenInput(), required=True)
 
+    def __init__(self, *args, **kwargs):
+        """Drop start date for media types that don't track it, relabel dates."""
+        super().__init__(*args, **kwargs)
+        if self._meta.model._meta.model_name not in settings.START_DATE_MEDIA_TYPES:
+            self.fields.pop("start_date", None)
+        if "start_date" in self.fields:
+            self.fields["start_date"].label = "Started"
+        if "end_date" in self.fields:
+            self.fields["end_date"].label = "Finished"
+
     class Meta:
         """Define fields and input types."""
 

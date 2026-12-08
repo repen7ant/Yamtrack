@@ -243,7 +243,19 @@ def media_list(request, username, media_type):
         "layout_class": ".media-grid" if layout == "grid" else "tbody",
         "current_sort": sort_filter,
         "current_status": status_filter,
-        "sort_choices": MediaSortChoices.choices,
+        "sort_choices": [
+            (
+                value,
+                {
+                    MediaSortChoices.START_DATE: "Started",
+                    MediaSortChoices.END_DATE: "Finished",
+                }.get(value, label),
+            )
+            for value, label in MediaSortChoices.choices
+            if value != MediaSortChoices.START_DATE
+            or value == sort_filter
+            or media_type in settings.START_DATE_MEDIA_TYPES
+        ],
         "status_choices": MediaStatusChoices.choices,
         "target_user": target_user,
     }

@@ -245,12 +245,12 @@
       {# Sidebar #}
       <div class="w-full md:w-1/4 md:max-w-62.5 mx-auto lg:mx-0">
         {# Your History #}
-        {% if current_instance.start_date or current_instance.end_date or current_instance.notes or current_instance.progress and media.media_type != MediaTypes.MOVIE.value %}
+        {% if current_instance.start_date and media_type in START_DATE_MEDIA_TYPES or current_instance.end_date or current_instance.notes or current_instance.progress and media.media_type != MediaTypes.MOVIE.value %}
           <h2 class="text-xl font-bold mb-4">Your History</h2>
 
           <div class="bg-[#2a2f35] p-4 rounded-lg mb-6 text-center md:text-start">
             <div class="@container flex flex-col gap-y-1">
-              {% if current_instance.start_date %}
+              {% if current_instance.start_date and media_type in START_DATE_MEDIA_TYPES %}
                 <div class="flex @max-[210px]:flex-col justify-between text-sm">
                   <span class="text-gray-400">Started:</span>
                   <span class="text-gray-200">{{ current_instance.start_date|datetime_format:user }}</span>
@@ -259,7 +259,7 @@
 
               {% if current_instance.end_date %}
                 <div class="flex @max-[210px]:flex-col justify-between text-sm">
-                  <span class="text-gray-400">Ended:</span>
+                  <span class="text-gray-400">Finished:</span>
                   <span class="text-gray-200">{{ current_instance.end_date|datetime_format:user }}</span>
                 </div>
               {% endif %}
@@ -277,7 +277,7 @@
 
             {# Your notes #}
             {% if current_instance.notes %}
-              <div class="{% if current_instance.start_date or current_instance.end_date or media_type != MediaTypes.MOVIE.value %}mt-3 pt-3 border-t border-white/5{% endif %} text-start"
+              <div class="{% if current_instance.start_date and media_type in START_DATE_MEDIA_TYPES or current_instance.end_date or media_type != MediaTypes.MOVIE.value %}mt-3 pt-3 border-t border-white/5{% endif %} text-start"
                    x-data="{ isExpanded: false, isClamped: false, checkClamp() { const element = this.$refs.notesText; this.isClamped = element.scrollHeight > element.clientHeight; } }"
                    x-init="$nextTick(() => checkClamp())">
                 <div class="flex items-center mb-1">
@@ -519,11 +519,11 @@
                     </p>
                   {% endif %}
 
-                  {% if user_media.start_date or user_media.end_date %}
+                  {% if user_media.start_date and media_type in START_DATE_MEDIA_TYPES or user_media.end_date %}
                     <p class="text-xs text-gray-400 mt-0.5">
-                      {% if user_media.start_date and user_media.end_date %}
+                      {% if user_media.start_date and user_media.end_date and media_type in START_DATE_MEDIA_TYPES %}
                         {{ user_media.start_date|datetime_format:user }} – {{ user_media.end_date|datetime_format:user }}
-                      {% elif user_media.start_date %}
+                      {% elif user_media.start_date and media_type in START_DATE_MEDIA_TYPES %}
                         Started {{ user_media.start_date|datetime_format:user }}
                       {% else %}
                         Finished {{ user_media.end_date|datetime_format:user }}
