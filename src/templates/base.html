@@ -73,6 +73,7 @@
           <nav class="p-4 flex-1 overflow-y-auto">
             {% block sidebar_own_media %}
               <ul class="space-y-1 mb-6">
+                {% if HOME_ENABLED %}
                 <li>
                   <a href="{% url 'home' %}"
                      class="flex items-center space-x-3 px-4 py-2 rounded-md transition-colors duration-200 text-sm {% if request.path == "/" %}text-white bg-[#2c3136]{% else %}text-gray-400 hover:text-white hover:bg-[#23272b]{% endif %}">
@@ -86,6 +87,7 @@
                     <span>Home</span>
                   </a>
                 </li>
+                {% endif %}
 
                 {% get_sidebar_media_types user as sidebar_media_types %}
                 {% for item in sidebar_media_types %}

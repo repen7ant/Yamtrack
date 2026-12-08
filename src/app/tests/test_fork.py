@@ -932,6 +932,17 @@ class PublicHomeTests(TestCase):
         response = self.client.get(reverse("home"))
         self.assertTrue(response.url.startswith(reverse("account_login")))
 
+    @override_settings(HOME_ENABLED=False, ALLOWED_MEDIA_TYPES=FORK_MEDIA_TYPES)
+    def test_owner_redirected_when_home_disabled(self):
+        """Without the home page logged-in users land on their first list."""
+        self.client.force_login(self.owner)
+        response = self.client.get(reverse("home"))
+        self.assertRedirects(
+            response,
+            reverse("medialist", args=["owner", "tv"]),
+            fetch_redirect_response=False,
+        )
+
     def test_owner_keeps_home(self):
         """Logged-in users still get the normal home page."""
         self.client.force_login(self.owner)

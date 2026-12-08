@@ -63,6 +63,15 @@ def home(request):
             )
         return redirect_to_login(request.get_full_path())
 
+    if not settings.HOME_ENABLED and (
+        enabled_media_types := request.user.get_enabled_media_types()
+    ):
+        return redirect(
+            "medialist",
+            username=request.user.username,
+            media_type=enabled_media_types[0],
+        )
+
     sort_by = request.user.update_preference("home_sort", request.GET.get("sort"))
     media_type_to_load = request.GET.get("load_media_type")
     section_to_load = request.GET.get("load_status", Status.IN_PROGRESS.value)

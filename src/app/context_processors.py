@@ -10,6 +10,7 @@ def export_vars(request):  # noqa: ARG001
     return {
         "REGISTRATION": settings.REGISTRATION,
         "PUBLIC_USERNAME": settings.PUBLIC_USERNAME,
+        "HOME_ENABLED": settings.HOME_ENABLED,
         "REDIRECT_LOGIN_TO_SSO": settings.REDIRECT_LOGIN_TO_SSO,
         "IMG_NONE": settings.IMG_NONE,
         "TRACK_TIME": settings.TRACK_TIME,

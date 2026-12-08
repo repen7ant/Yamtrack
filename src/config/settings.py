@@ -679,6 +679,8 @@ if SOCIALACCOUNT_ONLY:
 REGISTRATION = config("REGISTRATION", default=True, cast=bool)
 # anonymous visitors of / are redirected to this user's lists
 PUBLIC_USERNAME = config("PUBLIC_USERNAME", default="")
+# without the home page / opens the first media list
+HOME_ENABLED = config("HOME_ENABLED", default=False, cast=bool)
 
 # kinopoiskapiunofficial.tech key; Kinopoisk ratings are off without it
 KINOPOISK_API_KEY = config("KINOPOISK_API_KEY", default="")
