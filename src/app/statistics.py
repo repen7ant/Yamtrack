@@ -430,6 +430,33 @@ def _consumption_descriptor(media_type, value, unit_noun):
     return f"{label} {unit_noun}{plural} {verb}"
 
 
+def _group_label(media_type):
+    """Card label for a media type: "TV" for shows, plural name otherwise."""
+    if media_type == MediaTypes.TV.value:
+        return "TV"
+    return app_tags.media_type_readable_plural(media_type)
+
+
+def get_average_score_by_type(user_media):
+    """Return the average score of each media type that has scored entries."""
+    results = []
+    for media_type in sorted(user_media, key=MediaTypes.values.index):
+        average = (
+            user_media[media_type]
+            .exclude(score__isnull=True)
+            .aggregate(average=models.Avg("score"))["average"]
+        )
+        if average is not None:
+            results.append(
+                {
+                    "media_type": media_type,
+                    "label": _group_label(media_type),
+                    "average": round(average, 2),
+                },
+            )
+    return results
+
+
 def _consumption_entry(media_type, value, descriptor, unit_noun=None):
     """Build a consumption card entry, grouped by media type (seasons as TV)."""
     group = MediaTypes.TV.value if media_type == MediaTypes.SEASON.value else media_type
@@ -439,9 +466,7 @@ def _consumption_entry(media_type, value, descriptor, unit_noun=None):
     return {
         "media_type": media_type,
         "group": group,
-        "group_label": "TV"
-        if group == MediaTypes.TV.value
-        else app_tags.media_type_readable_plural(group),
+        "group_label": _group_label(group),
         "value": value,
         "noun": noun,
         "descriptor": descriptor,

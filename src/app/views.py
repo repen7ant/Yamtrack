@@ -996,6 +996,7 @@ def statistics(request):
         status_distribution,
     )
     consumption_stats = stats.get_consumption_stats(user_media, media_count)
+    average_by_type = stats.get_average_score_by_type(chart_media)
 
     total = chart_count["total"]
     in_progress_count = stats.get_status_total(
@@ -1016,6 +1017,7 @@ def statistics(request):
         "status_distribution": status_distribution,
         "status_pie_chart_data": status_pie_chart_data,
         "consumption_stats": consumption_stats,
+        "average_by_type": average_by_type,
         "in_progress_count": in_progress_count,
         "rated_percent": rated_percent,
         "date_format_values": DateFormatChoices.values,

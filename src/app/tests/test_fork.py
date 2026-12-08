@@ -410,6 +410,31 @@ class StatisticsWithoutSeasonsTests(TestCase):
         self.assertEqual(context["score_distribution"]["average_score"], 7)
         self.assertEqual(len(context["top_rated"]), 1)
 
+    def test_average_by_type(self):
+        """Average rating per media type, seasons and unscored types skipped."""
+        Movie.objects.bulk_create(
+            [
+                Movie(
+                    item=Item.objects.create(
+                        media_id=media_id,
+                        source=Sources.TMDB.value,
+                        media_type=MediaTypes.MOVIE.value,
+                        title=media_id,
+                        image="none.jpg",
+                    ),
+                    user=self.user,
+                    status=Status.COMPLETED.value,
+                    score=score,
+                )
+                for media_id, score in (("1", 8), ("2", 5), ("3", None))
+            ],
+        )
+        context = self.client.get(reverse("statistics"), ALL_TIME).context
+        self.assertEqual(
+            [(a["label"], a["average"]) for a in context["average_by_type"]],
+            [("TV", 7), ("Movies", 6.5)],
+        )
+
     def test_consumption_counts(self):
         """Consumption counts shows, seasons, anime and books, grouped by type."""
         # season goes first in get_active_media_types when its flag is off
