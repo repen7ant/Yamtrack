@@ -681,6 +681,8 @@ REGISTRATION = config("REGISTRATION", default=True, cast=bool)
 PUBLIC_USERNAME = config("PUBLIC_USERNAME", default="")
 # without the home page / opens the first media list
 HOME_ENABLED = config("HOME_ENABLED", default=False, cast=bool)
+# per-episode tracking buttons and watch dates on season pages
+EPISODE_TRACKING_ENABLED = config("EPISODE_TRACKING_ENABLED", default=False, cast=bool)
 
 # kinopoiskapiunofficial.tech key; Kinopoisk ratings are off without it
 KINOPOISK_API_KEY = config("KINOPOISK_API_KEY", default="")

@@ -622,6 +622,7 @@
                               {% if episode.runtime %}• {{ episode.runtime }}{% endif %}
                             </p>
                           </div>
+                          {% if EPISODE_TRACKING_ENABLED %}
                           <div class="flex space-x-2">
                             {# Track Episode #}
                             <div x-data="{ trackOpen: false }">
@@ -684,6 +685,7 @@
                               </div>
                             </div>
                           </div>
+                          {% endif %}
                         </div>
                         <div class="{% if episode.history %}md:h-[calc(2*1.5rem)]{% else %}md:h-[calc(3*1.5rem)]{% endif %} md:overflow-y-auto px-4">
                           <p class="text-sm text-gray-300 leading-relaxed text-pretty {% if user.obfuscate_unseen_episodes and not episode.history %}blur cursor-pointer{% else %}cursor-text{% endif %}"
@@ -691,7 +693,7 @@
                              @click="obfuscated = false">{{ episode.overview }}</p>
                         </div>
                       </div>
-                      {% if episode.history %}
+                      {% if episode.history and EPISODE_TRACKING_ENABLED %}
                         <p class="text-xs text-gray-400 mt-2 px-4">
                           Last watched:
                           {% if episode.history.0.end_date %}
