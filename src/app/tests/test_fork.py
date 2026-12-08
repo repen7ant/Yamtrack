@@ -59,6 +59,14 @@ class HiddenFeaturesTests(TestCase):
         """Only allowed media types are enabled even if user flags are on."""
         self.assertEqual(self.user.get_enabled_media_types(), FORK_MEDIA_TYPES)
 
+    def test_enabled_media_types_follow_allowed_order(self):
+        """Sidebar and search order follows ALLOWED_MEDIA_TYPES."""
+        with self.settings(ALLOWED_MEDIA_TYPES=["movie", "tv", "anime", "book"]):
+            self.assertEqual(
+                self.user.get_enabled_media_types(),
+                ["movie", "tv", "anime", "book"],
+            )
+
     def test_search_media_types_limited_to_allowed(self):
         """Search selector offers only allowed types."""
         values = [t["value"] for t in app_tags.get_search_media_types(self.user)]
@@ -866,3 +874,44 @@ class PublicEntryTests(TestCase):
         self.client.force_login(self.owner)
         response = self.client.get(list_url, {"layout": "grid"})
         self.assertNotContains(response, f'href="{self.entry_url()}"')
+
+
+@override_settings(PUBLIC_USERNAME="owner")
+class PublicHomeTests(TestCase):
+    """Anonymous visitors of / land on the public user's movie list."""
+
+    def setUp(self):
+        """Create the public user."""
+        self.owner = get_user_model().objects.create_user(
+            username="owner",
+            profile_private=False,
+        )
+
+    def test_guest_redirected_to_public_list(self):
+        """Guests go to the public movie list."""
+        response = self.client.get(reverse("home"))
+        self.assertRedirects(
+            response,
+            reverse("medialist", args=["owner", "movie"]),
+            fetch_redirect_response=False,
+        )
+
+    def test_private_profile_goes_to_login(self):
+        """A private public user keeps the default login redirect."""
+        self.owner.profile_private = True
+        self.owner.save()
+        response = self.client.get(reverse("home"))
+        self.assertTrue(response.url.startswith(reverse("account_login")))
+
+    @override_settings(PUBLIC_USERNAME="")
+    def test_no_public_user_goes_to_login(self):
+        """Without PUBLIC_USERNAME guests are sent to login as before."""
+        response = self.client.get(reverse("home"))
+        self.assertTrue(response.url.startswith(reverse("account_login")))
+
+    def test_owner_keeps_home(self):
+        """Logged-in users still get the normal home page."""
+        self.client.force_login(self.owner)
+        response = self.client.get(reverse("home"))
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "app/home.html")

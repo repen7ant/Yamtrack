@@ -631,10 +631,11 @@ class User(AbstractUser):
         """Return a list of enabled media type values based on user preferences."""
         enabled_types = []
 
-        for media_type in MediaTypes.values:
+        # ALLOWED_MEDIA_TYPES also sets the sidebar order
+        for media_type in settings.ALLOWED_MEDIA_TYPES:
             if (
                 media_type == MediaTypes.EPISODE.value
-                or media_type not in settings.ALLOWED_MEDIA_TYPES
+                or media_type not in MediaTypes.values
             ):
                 continue
 

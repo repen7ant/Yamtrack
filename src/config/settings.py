@@ -353,7 +353,7 @@ TRACK_TIME = config("TRACK_TIME", default=True, cast=bool)
 
 ALLOWED_MEDIA_TYPES = config(
     "ALLOWED_MEDIA_TYPES",
-    default="tv,season,movie,anime,book",
+    default="movie,tv,season,anime,book",
     cast=Csv(),
 )
 START_DATE_MEDIA_TYPES = config(
@@ -669,6 +669,8 @@ if SOCIALACCOUNT_ONLY:
     ACCOUNT_EMAIL_VERIFICATION = "none"
 
 REGISTRATION = config("REGISTRATION", default=True, cast=bool)
+# anonymous visitors of / are redirected to this user's lists
+PUBLIC_USERNAME = config("PUBLIC_USERNAME", default="")
 if not REGISTRATION:
     ACCOUNT_ADAPTER = "users.account_adapter.NoNewUsersAccountAdapter"
 

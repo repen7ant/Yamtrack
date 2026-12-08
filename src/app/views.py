@@ -6,6 +6,7 @@ from django.apps import apps
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_not_required
+from django.contrib.auth.views import redirect_to_login
 from django.core.cache import cache
 from django.core.paginator import Paginator
 from django.db import IntegrityError
@@ -45,9 +46,23 @@ from users.models import (
 logger = logging.getLogger(__name__)
 
 
+@login_not_required
 @require_GET
 def home(request):
     """Home page with media items in progress and planning."""
+    if not request.user.is_authenticated:
+        public_user = User.objects.filter(
+            username=settings.PUBLIC_USERNAME,
+            profile_private=False,
+        ).first()
+        if public_user:
+            return redirect(
+                "medialist",
+                username=public_user.username,
+                media_type=MediaTypes.MOVIE.value,
+            )
+        return redirect_to_login(request.get_full_path())
+
     sort_by = request.user.update_preference("home_sort", request.GET.get("sort"))
     media_type_to_load = request.GET.get("load_media_type")
     section_to_load = request.GET.get("load_status", Status.IN_PROGRESS.value)
