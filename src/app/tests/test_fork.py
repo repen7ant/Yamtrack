@@ -610,3 +610,33 @@ class ItemMetadataTests(TestCase):
         self.assertEqual(filled.genres, ["Comedy"])
         self.assertEqual(season.genres, [])
         self.assertEqual(manual.genres, [])
+
+    @patch("app.providers.services.get_media_metadata")
+    def test_backfill_completed_anime_progress(self, mock_metadata):
+        """Completed anime imported with progress 0 get the full episode count."""
+        mock_metadata.return_value = {"genres": ["Mystery"], "max_progress": 37}
+        statuses = {
+            "1": (Status.COMPLETED.value, 0),
+            "2": (Status.IN_PROGRESS.value, 0),
+            "3": (Status.COMPLETED.value, 5),
+        }
+        Anime.objects.bulk_create(
+            [
+                Anime(
+                    item=self._item(
+                        MediaTypes.ANIME.value,
+                        media_id=media_id,
+                        source=Sources.MAL.value,
+                    ),
+                    user=self.user,
+                    status=status,
+                    progress=progress,
+                )
+                for media_id, (status, progress) in statuses.items()
+            ],
+        )
+        call_command("backfill_item_metadata", stdout=StringIO())
+
+        progress = dict(Anime.objects.values_list("item__media_id", "progress"))
+        self.assertEqual(progress, {"1": 37, "2": 0, "3": 5})
+        self.assertFalse(Anime.history.exists())
