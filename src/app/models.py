@@ -175,11 +175,23 @@ class Item(CalendarTriggerMixin, models.Model):
                 name += f"E{self.episode_number}"
         return name
 
+    @staticmethod
+    def normalize_genres(media_type, genres):
+        """Capitalize and deduplicate genres, keep the top five book tags."""
+        unique = {}
+        for genre in genres or []:
+            unique.setdefault(genre.lower(), genre[:1].upper() + genre[1:])
+        normalized = list(unique.values())
+        if media_type == MediaTypes.BOOK.value:
+            # book genres are reader tags sorted by popularity
+            return normalized[:5]
+        return normalized
+
     def update_from_metadata(self, metadata):
         """Store genres and provider score; seasons and episodes use the TV show."""
         if self.media_type in (MediaTypes.SEASON.value, MediaTypes.EPISODE.value):
             return
-        self.genres = metadata.get("genres") or []
+        self.genres = self.normalize_genres(self.media_type, metadata.get("genres"))
         # TMDB returns 0 for unknown scores
         self.provider_score = metadata.get("score") or None
         self.save(update_fields=["genres", "provider_score"])

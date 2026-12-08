@@ -16,7 +16,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from app import config, helpers, history_processor
+from app import config, helpers, history_processor, list_filters
 from app import home as home_helpers
 from app import statistics as stats
 from app.forms import EpisodeForm, ManualItemForm, get_form_class
@@ -224,6 +224,8 @@ def media_list(request, username, media_type):
         sort_filter=sort_filter,
         search=search_query,
     )
+    filters = list_filters.parse_filters(request.GET)
+    media_queryset = list_filters.apply_filters(media_queryset, media_type, filters)
 
     # Paginate results
     items_per_page = 32
@@ -258,6 +260,11 @@ def media_list(request, username, media_type):
         ],
         "status_choices": MediaStatusChoices.choices,
         "target_user": target_user,
+        "list_filters": filters,
+        "genre_options": list_filters.genre_options(target_user, media_type),
+        "has_ratings": list_filters.has_ratings(target_user, media_type),
+        "filter_query": list_filters.filter_query(filters),
+        "active_filter_count": list_filters.active_count(filters),
     }
 
     # Handle HTMX requests for partial updates. Soft-navigation requests (e.g.
@@ -324,6 +331,10 @@ def media_search(request):
 def media_details(request, source, media_type, media_id, title):  # noqa: ARG001 title for URL
     """Return the details page for a media item."""
     media_metadata = services.get_media_metadata(media_type, media_id, source)
+    media_metadata["genres"] = Item.normalize_genres(
+        media_type,
+        media_metadata.get("genres"),
+    )
     user_medias = BasicMedia.objects.filter_media_prefetch(
         request.user,
         media_id,

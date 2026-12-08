@@ -538,6 +538,61 @@ class ItemMetadataTests(TestCase):
         self.assertEqual(item.genres, [])
         self.assertIsNone(item.provider_score)
 
+    def test_update_from_metadata_normalizes_book_tags(self):
+        """Book tags: capitalized, deduplicated, five most popular kept."""
+        item = self._item(MediaTypes.BOOK.value, source=Sources.HARDCOVER.value)
+        tags = ["Biography", "biography", "Adventure", "travel", "Classics"]
+        tags += ["non-fiction", "Memoir", "emotional"]
+        item.update_from_metadata({"genres": tags, "score": 7.7})
+        item.refresh_from_db()
+        self.assertEqual(
+            item.genres,
+            ["Biography", "Adventure", "Travel", "Classics", "Non-fiction"],
+        )
+
+    @patch("app.providers.services.get_media_metadata")
+    def test_details_page_normalizes_genres(self, mock_metadata):
+        """Book details page shows the same normalized genres as the list."""
+        mock_metadata.return_value = {
+            "media_id": "368611",
+            "source": Sources.HARDCOVER.value,
+            "media_type": MediaTypes.BOOK.value,
+            "title": "Into the Wild",
+            "image": "http://example.com/image.jpg",
+            "genres": [
+                "Biography",
+                "biography",
+                "travel",
+                "Classics",
+                "Memoir",
+                "non-fiction",
+                "emotional",
+            ],
+        }
+        response = self.client.get(
+            reverse(
+                "media_details",
+                kwargs={
+                    "source": Sources.HARDCOVER.value,
+                    "media_type": MediaTypes.BOOK.value,
+                    "media_id": "368611",
+                    "title": "into-the-wild",
+                },
+            ),
+        )
+        self.assertEqual(
+            response.context["media"]["genres"],
+            ["Biography", "Travel", "Classics", "Memoir", "Non-fiction"],
+        )
+
+    def test_update_from_metadata_keeps_all_movie_genres(self):
+        """Other media types keep every genre."""
+        item = self._item()
+        genres = ["Action", "Adventure", "Comedy", "Drama", "Fantasy", "Thriller"]
+        item.update_from_metadata({"genres": genres, "score": 7})
+        item.refresh_from_db()
+        self.assertEqual(item.genres, genres)
+
     def test_update_from_metadata_skips_seasons(self):
         """Seasons keep empty genres, the TV show holds them."""
         item = self._item(MediaTypes.SEASON.value, season_number=1)
@@ -640,3 +695,87 @@ class ItemMetadataTests(TestCase):
         progress = dict(Anime.objects.values_list("item__media_id", "progress"))
         self.assertEqual(progress, {"1": 37, "2": 0, "3": 5})
         self.assertFalse(Anime.history.exists())
+
+
+class MediaListFiltersTests(TestCase):
+    """Genre, score and public rating filters on media lists."""
+
+    def setUp(self):
+        """Create a public user with scored and rated movies."""
+        self.credentials = {"username": "test", "password": "12345"}
+        self.user = get_user_model().objects.create_user(
+            **self.credentials,
+            profile_private=False,
+        )
+        movies = [
+            ("Heat", ["Drama", "Crime"], 9, 8.3),
+            ("Up", ["Drama", "Animation"], 7, 7.9),
+            ("Airplane!", ["Comedy"], 5, 6.5),
+            ("Unscored", ["Comedy"], None, None),
+        ]
+        Movie.objects.bulk_create(
+            [
+                Movie(
+                    item=Item.objects.create(
+                        media_id=str(index),
+                        source=Sources.TMDB.value,
+                        media_type=MediaTypes.MOVIE.value,
+                        title=title,
+                        image="none.jpg",
+                        genres=genres,
+                        provider_score=rating,
+                    ),
+                    user=self.user,
+                    status=Status.COMPLETED.value,
+                    score=score,
+                )
+                for index, (title, genres, score, rating) in enumerate(movies)
+            ],
+        )
+        self.url = reverse("medialist", args=[self.user.username, "movie"])
+
+    def titles(self, **params):
+        """Return the titles listed for the given query params."""
+        response = self.client.get(self.url, params)
+        return sorted(media.item.title for media in response.context["media_list"])
+
+    def test_genre_filter_matches_all_selected(self):
+        """Several genres narrow the list to items having all of them."""
+        self.assertEqual(self.titles(genre=["Drama"]), ["Heat", "Up"])
+        self.assertEqual(self.titles(genre=["Drama", "Crime"]), ["Heat"])
+
+    def test_score_range(self):
+        """My score range keeps scored items within bounds."""
+        self.assertEqual(self.titles(score_min="6", score_max="8"), ["Up"])
+
+    def test_rating_min(self):
+        """Public rating filter uses the provider score."""
+        self.assertEqual(self.titles(rating_min="7.5"), ["Heat", "Up"])
+
+    def test_invalid_values_ignored(self):
+        """Non-numeric bounds are ignored."""
+        self.assertEqual(len(self.titles(score_min="abc", rating_min="NaN")), 4)
+
+    def test_guest_sees_filtered_list(self):
+        """Filters work for anonymous visitors of a public profile."""
+        self.assertEqual(self.titles(genre=["Comedy"]), ["Airplane!", "Unscored"])
+
+    def test_genre_options_and_layout_query(self):
+        """Genre options come from the list; active filters are kept in links."""
+        response = self.client.get(self.url, {"genre": ["Drama"], "score_min": "7"})
+        self.assertEqual(
+            response.context["genre_options"],
+            ["Animation", "Comedy", "Crime", "Drama"],
+        )
+        self.assertEqual(response.context["filter_query"], "&genre=Drama&score_min=7")
+        self.assertEqual(response.context["active_filter_count"], 2)
+
+    def test_next_page_keeps_filters(self):
+        """Infinite scroll requests apply the same filters."""
+        response = self.client.get(
+            self.url,
+            {"genre": ["Comedy"], "page": "1", "layout": "grid"},
+            headers={"HX-Request": "true"},
+        )
+        titles = sorted(media.item.title for media in response.context["media_list"])
+        self.assertEqual(titles, ["Airplane!", "Unscored"])
