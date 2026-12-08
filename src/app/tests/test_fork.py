@@ -1367,3 +1367,103 @@ class TvSeasonDatesTests(TestCase):
         self._show("out", end=today.replace(year=today.year - 3))
         context = self.client.get(reverse("statistics")).context
         self.assertEqual(context["media_count"]["tv"], 1)
+
+
+class RussianSearchTests(TestCase):
+    """List search matches Russian titles and reviews in any case."""
+
+    def setUp(self):
+        """Create a public user with a movie with a Russian title and review."""
+        user = get_user_model().objects.create_user(
+            username="test",
+            profile_private=False,
+        )
+        Movie.objects.bulk_create(
+            [
+                Movie(
+                    item=Item.objects.create(
+                        media_id="157336",
+                        source=Sources.TMDB.value,
+                        media_type=MediaTypes.MOVIE.value,
+                        title="Interstellar",
+                        title_ru="Интерстеллар",
+                        image="none.jpg",
+                    ),
+                    user=user,
+                    notes="Отличная музыка",
+                ),
+                Movie(
+                    item=Item.objects.create(
+                        media_id="1",
+                        source=Sources.TMDB.value,
+                        media_type=MediaTypes.MOVIE.value,
+                        title="Other",
+                        image="none.jpg",
+                    ),
+                    user=user,
+                ),
+            ],
+        )
+        self.url = reverse("medialist", args=["test", "movie"])
+
+    def titles(self, search):
+        """Return titles found by the list search."""
+        response = self.client.get(self.url, {"search": search})
+        return [media.item.title for media in response.context["media_list"]]
+
+    def test_search_russian_title_any_case(self):
+        """Russian title, lower case and partial words match."""
+        for search in ("Интерстеллар", "интер", "ИНТЕРСТЕЛЛАР"):
+            self.assertEqual(self.titles(search), ["Interstellar"])
+
+    def test_search_review_any_case(self):
+        """Cyrillic text in the review matches in any case."""
+        self.assertEqual(self.titles("отличная"), ["Interstellar"])
+
+    def test_search_english_title(self):
+        """English titles still match."""
+        self.assertEqual(self.titles("stellar"), ["Interstellar"])
+
+
+class RussianAnimeSearchTests(TestCase):
+    """Anime search with a Russian query goes through Shikimori."""
+
+    def setUp(self):
+        """Create a user and log in."""
+        self.user = get_user_model().objects.create_user(username="test")
+        self.client.force_login(self.user)
+
+    @patch("app.providers.services.search")
+    @patch("app.providers.services.api_request")
+    def test_cyrillic_query_uses_shikimori(self, mock_request, mock_search):
+        """Results keep MyAnimeList ids and sources."""
+        mock_request.return_value = [
+            {
+                "id": 1535,
+                "name": "Death Note",
+                "russian": "Тетрадь смерти",
+                "image": {"original": "/system/animes/original/1535.jpg"},
+            },
+        ]
+        response = self.client.get(
+            reverse("search"),
+            {"media_type": "anime", "q": "тетрадь смерти"},
+        )
+        mock_search.assert_not_called()
+        self.assertIn("/api/animes", mock_request.call_args.args[2])
+        result = response.context["data"]["results"][0]["item"]
+        self.assertEqual(
+            (result["media_id"], result["source"], result["title"]),
+            (1535, Sources.MAL.value, "Death Note"),
+        )
+        self.assertEqual(
+            result["image"],
+            "https://shikimori.io/system/animes/original/1535.jpg",
+        )
+
+    @patch("app.providers.services.search")
+    def test_latin_query_uses_mal(self, mock_search):
+        """Latin queries keep the MyAnimeList search."""
+        mock_search.return_value = {"page": 1, "total_pages": 1, "results": []}
+        self.client.get(reverse("search"), {"media_type": "anime", "q": "death"})
+        mock_search.assert_called_once()

@@ -17,7 +17,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from app import config, helpers, history_processor, list_filters
+from app import config, helpers, history_processor, item_metadata, list_filters
 from app import home as home_helpers
 from app import statistics as stats
 from app.forms import EpisodeForm, ManualItemForm, get_form_class
@@ -373,7 +373,11 @@ def media_search(request):
         config.get_default_source_name(media_type).value,
     )
 
-    data = services.search(media_type, query, page, source)
+    # MyAnimeList doesn't know Russian titles, Shikimori does and shares its ids
+    if media_type == MediaTypes.ANIME.value and item_metadata.CYRILLIC.search(query):
+        data = item_metadata.search_anime_russian(query, page)
+    else:
+        data = services.search(media_type, query, page, source)
 
     # Enrich search results with user tracking data
     if data.get("results"):

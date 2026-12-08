@@ -294,10 +294,17 @@ class MediaManager(models.Manager):
             queryset = queryset.filter(status=status_filter)
 
         if search:
-            search_filter = Q(item__title__icontains=search)
+            # SQLite folds only ASCII case, so match Cyrillic titles in Python
+            fields = ["item__title", "item__title_ru"]
             if any(field.name == "notes" for field in model._meta.get_fields()):
-                search_filter |= Q(notes__icontains=search)
-            queryset = queryset.filter(search_filter)
+                fields.append("notes")
+            term = search.casefold()
+            matching_ids = [
+                pk
+                for pk, *values in queryset.values_list("id", *fields)
+                if any(term in (value or "").casefold() for value in values)
+            ]
+            queryset = queryset.filter(id__in=matching_ids)
 
         queryset = queryset.annotate(
             repeats=Window(

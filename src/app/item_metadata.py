@@ -5,10 +5,12 @@ from decimal import Decimal
 
 import requests
 from django.conf import settings
+from django.core.cache import cache
 from django.db.models import F
 from django.utils import timezone
 from requests_ratelimiter import LimiterAdapter
 
+from app import helpers
 from app.models import Item, MediaTypes, Sources
 from app.providers import services, tmdb
 
@@ -25,6 +27,7 @@ services.session.mount(KINOPOISK_URL, LimiterAdapter(per_second=4))
 DATE_KEYS = ("release_date", "first_air_date", "start_date", "publish_date")
 TMDB_TYPES = (MediaTypes.MOVIE.value, MediaTypes.TV.value)
 RATING_LABELS = {Sources.TMDB.value: "TMDB", Sources.MAL.value: "MAL"}
+CYRILLIC = re.compile(r"[\u0430-\u044f\u0451]", re.IGNORECASE)
 
 
 def year_from_metadata(metadata):
@@ -73,6 +76,39 @@ def fetch_russian_title(item):
     else:
         return ""
     return title if title and title != item.title else ""
+
+
+def search_anime_russian(query, page):
+    """Search anime by Russian title on Shikimori; results use MyAnimeList ids."""
+    cache_key = f"search_shikimori_anime_{query}_{page}"
+    data = cache.get(cache_key)
+    if data is None:
+        response = services.api_request(
+            "shikimori",
+            "GET",
+            f"{SHIKIMORI_URL}/api/animes",
+            params={"search": query, "limit": settings.PER_PAGE, "page": page},
+            headers={"User-Agent": "Yamtrack"},
+        )
+        results = [
+            {
+                "media_id": anime["id"],
+                "source": Sources.MAL.value,
+                "media_type": MediaTypes.ANIME.value,
+                "title": anime["name"],
+                "image": f"{SHIKIMORI_URL}{anime['image']['original']}",
+            }
+            for anime in response
+        ]
+        # like MyAnimeList search, allow up to three pages
+        data = helpers.format_search_response(
+            page,
+            settings.PER_PAGE,
+            settings.PER_PAGE * 3,
+            results,
+        )
+        cache.set(cache_key, data)
+    return data
 
 
 def update_imdb_ratings():
