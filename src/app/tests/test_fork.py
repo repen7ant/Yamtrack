@@ -450,6 +450,31 @@ class StatisticsWithoutSeasonsTests(TestCase):
             [("TV", 7), ("Movies", 6.5)],
         )
 
+    def test_all_time_includes_shows_without_episodes(self):
+        """A rated show with no watched episodes still counts for all time."""
+        TV.objects.bulk_create(
+            [
+                TV(
+                    item=Item.objects.create(
+                        media_id="1396",
+                        source=Sources.TMDB.value,
+                        media_type=MediaTypes.TV.value,
+                        title="Dropped Show",
+                        image="none.jpg",
+                    ),
+                    user=self.user,
+                    status=Status.DROPPED.value,
+                    score=5,
+                ),
+            ],
+        )
+        context = self.client.get(reverse("statistics"), ALL_TIME).context
+        self.assertEqual(context["media_count"]["tv"], 2)
+        self.assertEqual(context["score_distribution"]["average_score"], 6)
+
+        context = self.client.get(reverse("statistics")).context
+        self.assertNotIn("Dropped Show", str(context["top_rated"]))
+
     def test_consumption_counts(self):
         """Consumption counts shows, seasons, anime and books, grouped by type."""
         # season goes first in get_active_media_types when its flag is off

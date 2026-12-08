@@ -84,7 +84,13 @@ def get_user_media(user, start_date, end_date):
                 "related_season__related_tv",
                 flat=True,
             ).distinct()
-            queryset = TV.objects.filter(id__in=tv_ids).prefetch_related(
+            # all time also counts rated shows without watched episodes
+            tv_filter = (
+                Q(user=user)
+                if start_date is None and end_date is None
+                else Q(id__in=tv_ids)
+            )
+            queryset = TV.objects.filter(tv_filter).prefetch_related(
                 Prefetch(
                     "seasons",
                     queryset=Season.objects.select_related(
