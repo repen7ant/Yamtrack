@@ -159,6 +159,7 @@
                     </a>
                   </li>
 
+                  {% if LISTS_ENABLED %}
                   {% url 'lists' as lists_url %}
                   <li>
                     <a href="{{ lists_url }}"
@@ -173,7 +174,9 @@
                       <span>Lists</span>
                     </a>
                   </li>
+                  {% endif %}
 
+                  {% if CALENDAR_ENABLED %}
                   {% url 'calendar' as calendar_url %}
                   <li>
                     <a href="{{ calendar_url }}"
@@ -188,6 +191,7 @@
                       <span>Calendar</span>
                     </a>
                   </li>
+                  {% endif %}
                 </ul>
               </div>
             {% endblock sidebar_utilities %}

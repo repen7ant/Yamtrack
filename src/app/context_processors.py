@@ -12,6 +12,10 @@ def export_vars(request):  # noqa: ARG001
         "REDIRECT_LOGIN_TO_SSO": settings.REDIRECT_LOGIN_TO_SSO,
         "IMG_NONE": settings.IMG_NONE,
         "TRACK_TIME": settings.TRACK_TIME,
+        "LISTS_ENABLED": settings.LISTS_ENABLED,
+        "CALENDAR_ENABLED": settings.CALENDAR_ENABLED,
+        "NOTIFICATIONS_ENABLED": settings.NOTIFICATIONS_ENABLED,
+        "INTEGRATIONS_ENABLED": settings.INTEGRATIONS_ENABLED,
     }
 
 

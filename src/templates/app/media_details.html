@@ -300,6 +300,7 @@
         {# Actions #}
         <h2 class="text-xl font-bold mb-4">Actions</h2>
         <div class="bg-[#2a2f35] rounded-lg overflow-hidden divide-y divide-white/5 mb-6">
+          {% if LISTS_ENABLED %}
           {# Custom Lists #}
           <div x-data="{ listsOpen: false }">
             <button class="w-full flex items-center gap-x-3 px-4 py-3 text-sm text-gray-200 hover:bg-[#343a40] transition-colors duration-200 cursor-pointer"
@@ -324,6 +325,7 @@
               </div>
             </div>
           </div>
+          {% endif %}
 
           {# Activity History #}
           <div x-data="{ historyOpen: false }">

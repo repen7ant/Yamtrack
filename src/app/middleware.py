@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.contrib.auth import get_user_model, login
+from django.http import Http404
 from django.shortcuts import render
 
 from app.providers import services
@@ -55,3 +56,20 @@ class ProviderAPIErrorMiddleware:
                 status=500,
             )
         return None
+
+
+class DisabledFeaturesMiddleware:
+    """Middleware to hide views of features disabled in settings."""
+
+    def __init__(self, get_response):
+        """Initialize the middleware with the get_response callable."""
+        self.get_response = get_response
+
+    def __call__(self, request):
+        """Process the request."""
+        return self.get_response(request)
+
+    def process_view(self, request, view_func, view_args, view_kwargs):  # noqa: ARG002
+        """Return 404 for custom lists views when lists are disabled."""
+        if not settings.LISTS_ENABLED and view_func.__module__ == "lists.views":
+            raise Http404

@@ -1,5 +1,6 @@
 import secrets
 
+from django.conf import settings
 from django.contrib.auth.models import AbstractUser
 from django.db import models
 from django_celery_beat.models import PeriodicTask
@@ -631,7 +632,10 @@ class User(AbstractUser):
         enabled_types = []
 
         for media_type in MediaTypes.values:
-            if media_type == MediaTypes.EPISODE.value:
+            if (
+                media_type == MediaTypes.EPISODE.value
+                or media_type not in settings.ALLOWED_MEDIA_TYPES
+            ):
                 continue
 
             enabled_field = f"{media_type}_enabled"

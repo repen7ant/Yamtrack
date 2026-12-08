@@ -66,6 +66,7 @@
       </p>
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
 
+        {% if INTEGRATIONS_ENABLED %}
         {# Trakt #}
         <div class="bg-[#39404b] p-4 rounded-lg"
              x-data="{ traktImportMethod: 'public' }">
@@ -268,6 +269,7 @@
             </button>
           </form>
         </div>
+        {% endif %}
 
         {# Yamtrack #}
         <div class="bg-[#39404b] p-4 rounded-lg">
@@ -302,6 +304,7 @@
           </form>
         </div>
 
+        {% if INTEGRATIONS_ENABLED %}
         {# HowLongToBeat #}
         <div class="bg-[#39404b] p-4 rounded-lg">
           <div class="flex items-center mb-3">{% source_display "hltb" %}</div>
@@ -417,6 +420,7 @@
             </label>
           </form>
         </div>
+        {% endif %}
 
       </div>
     </div>

@@ -17,5 +17,23 @@ CELERY_TASK_ALWAYS_EAGER = True
 
 TESTING = True
 
+# Upstream behavior; fork restrictions are tested with override_settings
+ALLOWED_MEDIA_TYPES = [
+    "tv",
+    "season",
+    "episode",
+    "movie",
+    "anime",
+    "manga",
+    "game",
+    "book",
+    "comic",
+    "boardgame",
+]
+LISTS_ENABLED = True
+CALENDAR_ENABLED = True
+NOTIFICATIONS_ENABLED = True
+INTEGRATIONS_ENABLED = True
+
 # Steam API key for testing
 STEAM_API_KEY = "test_steam_api_key"

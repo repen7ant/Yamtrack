@@ -218,8 +218,12 @@ def test_notification(request):
 @require_http_methods(["GET", "POST"])
 def preferences(request):
     """Render the preferences settings page."""
-    media_types = MediaTypes.values
-    media_types.remove(MediaTypes.EPISODE.value)
+    media_types = [
+        media_type
+        for media_type in MediaTypes.values
+        if media_type != MediaTypes.EPISODE.value
+        and media_type in settings.ALLOWED_MEDIA_TYPES
+    ]
     watch_provider_regions = tmdb.watch_provider_regions()
 
     if request.method == "GET":

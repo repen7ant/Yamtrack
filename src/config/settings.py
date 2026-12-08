@@ -146,6 +146,7 @@ MIDDLEWARE = [
     "simple_history.middleware.HistoryRequestMiddleware",
     "allauth.account.middleware.AccountMiddleware",
     "app.middleware.ProviderAPIErrorMiddleware",
+    "app.middleware.DisabledFeaturesMiddleware",
 ]
 
 YAMTRACK_AUTO_LOGIN_USERNAME = config("YAMTRACK_AUTO_LOGIN_USERNAME", default=None)
@@ -349,6 +350,16 @@ VERSION = config("VERSION", default="dev")
 ADMIN_ENABLED = config("ADMIN_ENABLED", default=False, cast=bool)
 
 TRACK_TIME = config("TRACK_TIME", default=True, cast=bool)
+
+ALLOWED_MEDIA_TYPES = config(
+    "ALLOWED_MEDIA_TYPES",
+    default="tv,season,movie,anime,book",
+    cast=Csv(),
+)
+LISTS_ENABLED = config("LISTS_ENABLED", default=False, cast=bool)
+CALENDAR_ENABLED = config("CALENDAR_ENABLED", default=False, cast=bool)
+NOTIFICATIONS_ENABLED = config("NOTIFICATIONS_ENABLED", default=False, cast=bool)
+INTEGRATIONS_ENABLED = config("INTEGRATIONS_ENABLED", default=False, cast=bool)
 
 TZ = zoneinfo.ZoneInfo(TIME_ZONE)
 

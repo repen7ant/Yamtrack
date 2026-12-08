@@ -754,7 +754,15 @@ def episode_save(request):
 def create_entry(request):
     """Return the form for manually adding media items."""
     if request.method == "GET":
-        media_types = MediaTypes.values
+        media_types = [
+            media_type
+            for media_type in MediaTypes.values
+            if media_type in settings.ALLOWED_MEDIA_TYPES
+            or (
+                media_type == MediaTypes.EPISODE.value
+                and MediaTypes.TV.value in settings.ALLOWED_MEDIA_TYPES
+            )
+        ]
         return render(request, "app/create_entry.html", {"media_types": media_types})
 
     # Process the form submission
