@@ -362,35 +362,6 @@ class MediaManager(models.Manager):
 
     def _sort_tv_media_list(self, queryset, sort_filter):
         """Sort TV media list based on the sort criteria."""
-        if sort_filter == "start_date":
-            # Annotate with the minimum start_date from related seasons/episodes
-            queryset = queryset.annotate(
-                calculated_start_date=models.Min(
-                    "seasons__episodes__end_date",
-                    filter=models.Q(
-                        seasons__item__season_number__gt=0,
-                        start_date_unknown=False,
-                    ),
-                ),
-            )
-            return queryset.order_by(
-                models.F("calculated_start_date").asc(nulls_last=True),
-                models.functions.Lower("item__title"),
-            )
-
-        if sort_filter == "end_date":
-            # Annotate with the maximum end_date from related seasons/episodes
-            queryset = queryset.annotate(
-                calculated_end_date=models.Max(
-                    "seasons__episodes__end_date",
-                    filter=models.Q(seasons__item__season_number__gt=0),
-                ),
-            )
-            return queryset.order_by(
-                models.F("calculated_end_date").desc(nulls_last=True),
-                models.functions.Lower("item__title"),
-            )
-
         if sort_filter == "progress":
             # Annotate with the sum of episodes watched (excluding season 0)
             queryset = queryset.annotate(
@@ -410,26 +381,6 @@ class MediaManager(models.Manager):
 
     def _sort_season_media_list(self, queryset, sort_filter):
         """Sort Season media list based on the sort criteria."""
-        if sort_filter == "start_date":
-            # Annotate with the minimum end_date from related episodes
-            queryset = queryset.annotate(
-                calculated_start_date=models.Min("episodes__end_date"),
-            )
-            return queryset.order_by(
-                models.F("calculated_start_date").asc(nulls_last=True),
-                models.functions.Lower("item__title"),
-            )
-
-        if sort_filter == "end_date":
-            # Annotate with the maximum end_date from related episodes
-            queryset = queryset.annotate(
-                calculated_end_date=models.Max("episodes__end_date"),
-            )
-            return queryset.order_by(
-                models.F("calculated_end_date").desc(nulls_last=True),
-                models.functions.Lower("item__title"),
-            )
-
         if sort_filter == "progress":
             # Annotate with the maximum episode number
             queryset = queryset.annotate(
@@ -1032,9 +983,6 @@ class BasicMedia(Media):
 class TV(Media):
     """Model for TV shows."""
 
-    # shows added before tracking began only have rating dates on episodes
-    start_date_unknown = models.BooleanField(default=False)
-
     tracker = FieldTracker()
 
     class Meta:
@@ -1109,28 +1057,6 @@ class TV(Media):
             season.progressed_at
             for season in self.seasons.all()
             if season.progressed_at and season.item.season_number != 0
-        ]
-        return max(dates) if dates else None
-
-    @property
-    def start_date(self):
-        """Return the date of the first episode watched."""
-        if self.start_date_unknown:
-            return None
-        dates = [
-            season.start_date
-            for season in self.seasons.all()
-            if season.start_date and season.item.season_number != 0
-        ]
-        return min(dates) if dates else None
-
-    @property
-    def end_date(self):
-        """Return the date of the last episode watched."""
-        dates = [
-            season.end_date
-            for season in self.seasons.all()
-            if season.end_date and season.item.season_number != 0
         ]
         return max(dates) if dates else None
 
@@ -1591,26 +1517,6 @@ class Season(Media):
     @property
     def progressed_at(self):
         """Return the date when the last episode was watched."""
-        dates = [
-            episode.end_date
-            for episode in self.episodes.all()
-            if episode.end_date is not None
-        ]
-        return max(dates) if dates else None
-
-    @property
-    def start_date(self):
-        """Return the date of the first episode watched."""
-        dates = [
-            episode.end_date
-            for episode in self.episodes.all()
-            if episode.end_date is not None
-        ]
-        return min(dates) if dates else None
-
-    @property
-    def end_date(self):
-        """Return the date of the last episode watched."""
         dates = [
             episode.end_date
             for episode in self.episodes.all()

@@ -437,6 +437,16 @@ class MediaManagerTests(TestCase):
             score=0,
         )
 
+        # seasons store their own dates instead of deriving them from episodes
+        Season.objects.filter(pk=self.season1.pk).update(
+            start_date=datetime(2023, 6, 1, 0, 0, tzinfo=UTC),
+            end_date=datetime(2023, 6, 2, 0, 0, tzinfo=UTC),
+        )
+        Season.objects.filter(pk=season2.pk).update(
+            start_date=datetime(2023, 7, 1, 0, 0, tzinfo=UTC),
+            end_date=datetime(2023, 7, 2, 0, 0, tzinfo=UTC),
+        )
+
         queryset = Season.objects.filter(user=self.user).select_related("item")
         queryset = manager._apply_prefetch_related(queryset, MediaTypes.SEASON.value)
 

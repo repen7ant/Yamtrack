@@ -52,6 +52,38 @@ def parse_activity_date_range(request):
     return start_date, end_date
 
 
+def _date_range_filter(start_date, end_date):
+    """Match media whose start/end dates fall into or overlap the range."""
+    return (
+        # Case 1: Media has both start_date and end_date
+        # Include if ranges overlap
+        # (exclude if media ends before filter start or starts after filter end)
+        (
+            Q(start_date__isnull=False)
+            & Q(end_date__isnull=False)
+            & ~(Q(end_date__lt=start_date) | Q(start_date__gt=end_date))
+        )
+        |
+        # Case 2: Media only has start_date (end_date is null)
+        # Include if start_date is within filter range
+        (
+            Q(start_date__isnull=False)
+            & Q(end_date__isnull=True)
+            & Q(start_date__gte=start_date)
+            & Q(start_date__lte=end_date)
+        )
+        |
+        # Case 3: Media only has end_date (start_date is null)
+        # Include if end_date is within filter range
+        (
+            Q(start_date__isnull=True)
+            & Q(end_date__isnull=False)
+            & Q(end_date__gte=start_date)
+            & Q(end_date__lte=end_date)
+        )
+    )
+
+
 def get_user_media(user, start_date, end_date):
     """Get all media items and their counts for a user within date range."""
     media_models = [
@@ -61,10 +93,11 @@ def get_user_media(user, start_date, end_date):
     user_media = {}
     media_count = {"total": 0}
 
+    all_time = start_date is None and end_date is None
     # Cache the base episodes query
     base_episodes = None
     if TV in media_models or Season in media_models:
-        if start_date is None and end_date is None:
+        if all_time:
             # No date filtering for "All Time"
             base_episodes = Episode.objects.filter(
                 related_season__user=user,
@@ -80,73 +113,43 @@ def get_user_media(user, start_date, end_date):
         queryset = None
 
         if model == TV:
-            tv_ids = base_episodes.values_list(
-                "related_season__related_tv",
-                flat=True,
-            ).distinct()
+            # shows are dated by their own Started/Finished, not by episodes;
             # all time also counts rated shows without watched episodes
-            tv_filter = (
-                Q(user=user)
-                if start_date is None and end_date is None
-                else Q(id__in=tv_ids)
-            )
-            queryset = TV.objects.filter(tv_filter).prefetch_related(
+            queryset = TV.objects.filter(user=user)
+            if not all_time:
+                queryset = queryset.filter(_date_range_filter(start_date, end_date))
+            queryset = queryset.prefetch_related(
                 Prefetch(
                     "seasons",
                     queryset=Season.objects.select_related(
                         "item",
                     ).prefetch_related(
-                        Prefetch(
-                            "episodes",
-                            queryset=base_episodes.filter(
-                                related_season__related_tv__in=tv_ids,
-                            ),
-                        ),
+                        Prefetch("episodes", queryset=base_episodes),
                     ),
                 ),
             )
         elif model == Season:
-            season_ids = base_episodes.values_list(
-                "related_season",
-                flat=True,
-            ).distinct()
-            queryset = Season.objects.filter(
-                id__in=season_ids,
-            ).prefetch_related(
+            if all_time:
+                # watched seasons are the ones with watched episodes
+                season_ids = base_episodes.values_list(
+                    "related_season",
+                    flat=True,
+                ).distinct()
+                queryset = Season.objects.filter(id__in=season_ids)
+            else:
+                queryset = Season.objects.filter(user=user).filter(
+                    _date_range_filter(start_date, end_date),
+                )
+            queryset = queryset.prefetch_related(
                 Prefetch("episodes", queryset=base_episodes),
             )
         # For other models, apply date filtering conditionally
-        elif start_date is None and end_date is None:
+        elif all_time:
             # No date filtering for "All Time"
             queryset = model.objects.filter(user=user)
         else:
             queryset = model.objects.filter(user=user).filter(
-                # Case 1: Media has both start_date and end_date
-                # Include if ranges overlap
-                # (exclude if media ends before filter start or starts after filter end)
-                (
-                    Q(start_date__isnull=False)
-                    & Q(end_date__isnull=False)
-                    & ~(Q(end_date__lt=start_date) | Q(start_date__gt=end_date))
-                )
-                |
-                # Case 2: Media only has start_date (end_date is null)
-                # Include if start_date is within filter range
-                (
-                    Q(start_date__isnull=False)
-                    & Q(end_date__isnull=True)
-                    & Q(start_date__gte=start_date)
-                    & Q(start_date__lte=end_date)
-                )
-                |
-                # Case 3: Media only has end_date (start_date is null)
-                # Include if end_date is within filter range
-                (
-                    Q(start_date__isnull=True)
-                    & Q(end_date__isnull=False)
-                    & Q(end_date__gte=start_date)
-                    & Q(end_date__lte=end_date)
-                ),
+                _date_range_filter(start_date, end_date),
             )
 
         queryset = queryset.select_related("item")

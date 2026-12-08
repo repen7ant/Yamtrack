@@ -348,7 +348,7 @@ class TvForm(MediaForm):
         """Bind form to model."""
 
         model = TV
-        fields = ["score", "status", "notes"]
+        fields = ["score", "status", "start_date", "end_date", "notes"]
 
 
 class SeasonForm(MediaForm):
@@ -363,6 +363,8 @@ class SeasonForm(MediaForm):
         fields = [
             "score",
             "status",
+            "start_date",
+            "end_date",
             "notes",
         ]
 

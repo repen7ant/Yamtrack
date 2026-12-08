@@ -8,6 +8,7 @@ from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
 from app import item_metadata
 from app.forms import get_form_class
@@ -1271,15 +1272,19 @@ class KinopoiskTests(TestCase):
         self.assertEqual(titles, ["1"])
 
 
-class UnknownTvStartTests(TestCase):
-    """TV shows added before using the site have an unknown start date."""
+class TvSeasonDatesTests(TestCase):
+    """TV shows and seasons store Started/Finished like other media."""
 
     def setUp(self):
-        """Create a user."""
-        self.user = get_user_model().objects.create_user(username="test")
+        """Create a user and log in."""
+        self.user = get_user_model().objects.create_user(
+            username="test",
+            profile_private=False,
+        )
+        self.client.force_login(self.user)
 
-    def _show(self, media_id, day, *, unknown=False):
-        """Create a show with one season and two episodes watched on day, day+1."""
+    def _show(self, media_id, start=None, end=None, *, episode_day=None):
+        """Create a show with one season; episodes only when episode_day is set."""
         common = {"media_id": media_id, "source": Sources.TMDB.value, "title": media_id}
         [tv] = TV.objects.bulk_create(
             [
@@ -1287,7 +1292,9 @@ class UnknownTvStartTests(TestCase):
                     item=Item.objects.create(media_type=MediaTypes.TV.value, **common),
                     user=self.user,
                     status=Status.COMPLETED.value,
-                    start_date_unknown=unknown,
+                    score=7,
+                    start_date=start,
+                    end_date=end,
                 ),
             ],
         )
@@ -1305,39 +1312,58 @@ class UnknownTvStartTests(TestCase):
                 ),
             ],
         )
-        Episode.objects.bulk_create(
-            [
-                Episode(
-                    item=Item.objects.create(
-                        media_type=MediaTypes.EPISODE.value,
-                        season_number=1,
-                        episode_number=number,
-                        **common,
+        if episode_day:
+            Episode.objects.bulk_create(
+                [
+                    Episode(
+                        item=Item.objects.create(
+                            media_type=MediaTypes.EPISODE.value,
+                            season_number=1,
+                            episode_number=1,
+                            **common,
+                        ),
+                        related_season=season,
+                        end_date=datetime(2025, 1, episode_day, tzinfo=UTC),
                     ),
-                    related_season=season,
-                    end_date=datetime(2025, 1, day + number - 1, tzinfo=UTC),
-                )
-                for number in (1, 2)
-            ],
-        )
-        return TV.objects.get(pk=tv.pk)
+                ],
+            )
+        return tv
 
-    def test_unknown_start_hides_started_only(self):
-        """Started is None while Finished still comes from the episodes."""
-        tv = self._show("1396", 1)
-        self.assertEqual(tv.start_date, datetime(2025, 1, 1, tzinfo=UTC))
-        tv.start_date_unknown = True
-        self.assertIsNone(tv.start_date)
-        self.assertEqual(tv.end_date, datetime(2025, 1, 2, tzinfo=UTC))
+    def test_forms_have_dates(self):
+        """TV and season forms edit Started and Finished."""
+        for media_type in ("tv", "season"):
+            fields = get_form_class(media_type)().fields
+            self.assertEqual(fields["start_date"].label, "Started")
+            self.assertEqual(fields["end_date"].label, "Finished")
 
-    def test_unknown_start_sorted_last(self):
-        """Sorting by Started puts shows with an unknown start at the end."""
-        self._show("1", 1, unknown=True)
-        self._show("2", 10)
+    def test_dates_are_stored_not_from_episodes(self):
+        """Stored dates win over episode watch dates."""
+        start = datetime(2024, 5, 1, tzinfo=UTC)
+        tv = self._show("1", start, None, episode_day=3)
+        tv = TV.objects.get(pk=tv.pk)
+        self.assertEqual(tv.start_date, start)
+        self.assertIsNone(tv.end_date)
+
+    def test_sort_by_finished_uses_stored_dates(self):
+        """Sorting by Finished orders by the stored dates, empty last."""
+        self._show("old", end=datetime(2020, 1, 1, tzinfo=UTC), episode_day=9)
+        self._show("none", episode_day=20)
+        self._show("new", end=datetime(2024, 1, 1, tzinfo=UTC), episode_day=1)
         queryset = BasicMedia.objects.get_media_list(
             user=self.user,
             media_type=MediaTypes.TV.value,
             status_filter="All",
-            sort_filter="start_date",
+            sort_filter="end_date",
         )
-        self.assertEqual([tv.item.media_id for tv in queryset], ["2", "1"])
+        self.assertEqual(
+            [tv.item.media_id for tv in queryset],
+            ["new", "old", "none"],
+        )
+
+    def test_statistics_range_uses_stored_dates(self):
+        """A show finished inside the range counts even without dated episodes."""
+        today = timezone.now()
+        self._show("in", end=today)
+        self._show("out", end=today.replace(year=today.year - 3))
+        context = self.client.get(reverse("statistics")).context
+        self.assertEqual(context["media_count"]["tv"], 1)

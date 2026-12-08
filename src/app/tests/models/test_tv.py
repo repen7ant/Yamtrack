@@ -125,19 +125,10 @@ class TVModel(TestCase):
         """Test the progress property of the Season model."""
         self.assertEqual(self.tv.progress, 4)
 
-    def test_tv_start_date(self):
-        """Test the start_date property of the Season model."""
-        self.assertEqual(
-            self.tv.start_date,
-            datetime(2023, 6, 1, 0, 0, tzinfo=UTC),
-        )
-
-    def test_tv_end_date(self):
-        """Test the end_date property of the Season model."""
-        self.assertEqual(
-            self.tv.end_date,
-            datetime(2023, 6, 5, 0, 0, tzinfo=UTC),
-        )
+    def test_tv_dates_not_from_episodes(self):
+        """TV dates are stored fields, watched episodes don't set them."""
+        self.assertIsNone(self.tv.start_date)
+        self.assertIsNone(self.tv.end_date)
 
     def test_tv_save(self):
         """Test the custom save method of the TV model."""
