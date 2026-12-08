@@ -2,8 +2,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: yamtrack\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-30 21:29+0000\n"
-"PO-Revision-Date: 2026-10-30 21:30\n"
+"POT-Creation-Date: 2026-12-08 09:27+0000\n"
+"PO-Revision-Date: 2026-12-08 09:28\n"
 "Last-Translator: \n"
 "Language-Team: Italian\n"
 "Language: it_IT\n"
@@ -632,70 +632,70 @@ msgstr "Fumetto"
 msgid "Boardgame"
 msgstr "Gioco da tavolo"
 
-#: app/models.py:777
+#: app/models.py:883
 msgid "Completed"
 msgstr "Completato"
 
-#: app/models.py:778 templates/app/statistics.html:116
+#: app/models.py:884 templates/app/statistics.html:116
 msgid "In Progress"
 msgstr "In corso"
 
-#: app/models.py:779
+#: app/models.py:885
 msgid "Planning"
 msgstr "In programma"
 
-#: app/models.py:780
+#: app/models.py:886
 msgid "Paused"
 msgstr "In pausa"
 
-#: app/models.py:781
+#: app/models.py:887
 msgid "Dropped"
 msgstr "Abbandonato"
 
-#: app/models.py:787 templates/users/import_data.html:502
+#: app/models.py:893 templates/users/import_data.html:502
 msgid "Success"
 msgstr "Successo"
 
-#: app/models.py:788
+#: app/models.py:894
 msgid "Warning"
 msgstr "Avviso"
 
-#: app/models.py:789
+#: app/models.py:895
 msgid "Error"
 msgstr "Errore"
 
-#: app/models.py:790
+#: app/models.py:896
 msgid "Info"
 msgstr "Informazione"
 
-#: app/models.py:1165 app/models.py:1413
+#: app/models.py:1271 app/models.py:1519
 #, python-format
 msgid "%(title)s had %(count)d released episode marked as watched automatically."
 msgid_plural "%(title)s had %(count)d released episodes marked as watched automatically."
 msgstr[0] "%(title)s: %(count)d episodio uscito è stato impostato automaticamente come visto."
 msgstr[1] "%(title)s: %(count)d episodi usciti sono stati impostati automaticamente come visti."
 
-#: app/models.py:1184
+#: app/models.py:1290
 #, python-format
 msgid "%(title)s was left in progress because unreleased episodes or seasons remain."
 msgstr "%(title)s: rimane in corso perché ci sono ancora episodi o stagioni non usciti."
 
-#: app/models.py:1294
+#: app/models.py:1400
 #, python-format
 msgid "%(title)s Season %(season_number)s was marked as in progress automatically."
 msgstr "%(title)s: la stagione %(season_number)s è stata impostata automaticamente come in corso."
 
-#: app/models.py:1332
+#: app/models.py:1438
 #, python-format
 msgid "%(title)s remains in progress because another season is still pending or has not aired yet."
 msgstr "%(title)s: rimane in corso perché un'altra stagione è ancora in sospeso o non è ancora andata in onda."
 
-#: app/models.py:1346 app/models.py:1834 app/tests/models/test_episode.py:257
+#: app/models.py:1452 app/models.py:1940 app/tests/models/test_episode.py:257
 #, python-format
 msgid "%(title)s was marked as completed automatically."
 msgstr "%(title)s: impostato automaticamente come completato."
 
-#: app/models.py:1436
+#: app/models.py:1542
 #, python-format
 msgid "%(title)s was left in progress because unreleased episodes remain."
 msgstr "%(title)s: rimane in corso perché ci sono ancora episodi non usciti."
@@ -1210,7 +1210,7 @@ msgstr "📆 YamTrack: uscite di oggi 📆"
 msgid "Enjoy your media!"
 msgstr "Buona visione!"
 
-#: events/views.py:115
+#: events/views.py:126
 msgid "The task to refresh upcoming releases has been queued."
 msgstr "Il task per aggiornare le uscite imminenti è stato messo in coda."
 
@@ -3449,11 +3449,11 @@ msgstr "Scegli la tua lingua preferita per l'interfaccia dell'applicazione."
 
 #: templates/users/preferences.html:264
 msgid "Show adult titles"
-msgstr ""
+msgstr "Mostra titoli per adulti"
 
 #: templates/users/preferences.html:266
 msgid "Show adult titles in searches. Depends on them being enabled by the server."
-msgstr ""
+msgstr "Mostra titoli per adulti nelle ricerche. Dipende se sono stati abilitati dal server."
 
 #: templates/users/preferences.html:285
 msgid "Media Types"
@@ -3651,7 +3651,7 @@ msgstr "Nascondi valutazioni vuote dalle schede contenuto"
 
 #: users/models.py:375
 msgid "Show adult titles in search results"
-msgstr ""
+msgstr "Mostra titoli per adulti nei risultati della ricerca"
 
 #: users/models.py:382
 msgid "Region to show watch providers for"
@@ -3685,7 +3685,7 @@ msgstr "Elabora gli eventi webhook \"MarkPlayed\" di Jellyfin"
 msgid "Process Jellyfin MarkUnplayed webhook events"
 msgstr "Elabora gli eventi webhook \"MarkUnplayed\" di Jellyfin"
 
-#: users/tests/views/test_sidebar.py:231 users/views.py:294
+#: users/tests/views/test_sidebar.py:232 users/views.py:294
 msgid "Settings updated."
 msgstr "Impostazioni aggiornate."
 
