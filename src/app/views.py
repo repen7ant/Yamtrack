@@ -494,6 +494,7 @@ def sync_metadata(request, source, media_type, media_id, season_number=None):
                 "image": metadata["image"],
             },
         )
+        item.update_from_metadata(metadata)
         title = metadata["title"]
         if season_number:
             title += f" - Season {season_number}"
@@ -655,6 +656,7 @@ def media_save(request):
                 "image": metadata["image"],
             },
         )
+        item.update_from_metadata(metadata)
         model = apps.get_model(app_label="app", model_name=media_type)
         instance = model(item=item, user=request.user)
 

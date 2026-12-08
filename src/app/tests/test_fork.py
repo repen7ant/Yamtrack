@@ -1,7 +1,9 @@
 from datetime import UTC, datetime
+from io import StringIO
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
@@ -18,6 +20,7 @@ from app.models import (
     Sources,
     Status,
 )
+from app.providers import services
 from app.templatetags import app_tags
 
 FORK_MEDIA_TYPES = ["tv", "season", "movie", "anime", "book"]
@@ -489,3 +492,121 @@ class StatisticsWithoutSeasonsTests(TestCase):
         )
         for label in ("TV", "Anime", "Books"):
             self.assertContains(response, f">{label}</h3>", count=1)
+
+
+MOVIE_METADATA = {
+    "media_id": "238",
+    "source": Sources.TMDB.value,
+    "media_type": MediaTypes.MOVIE.value,
+    "title": "The Godfather",
+    "image": "http://example.com/image.jpg",
+    "genres": ["Drama", "Crime"],
+    "score": 8.7,
+    "max_progress": 1,
+}
+
+
+class ItemMetadataTests(TestCase):
+    """Genres and provider score are stored on Item."""
+
+    def setUp(self):
+        """Create a user and log in."""
+        self.credentials = {"username": "test", "password": "12345"}
+        self.user = get_user_model().objects.create_user(**self.credentials)
+        self.client.login(**self.credentials)
+
+    def _item(self, media_type=MediaTypes.MOVIE.value, **kwargs):
+        return Item.objects.create(
+            media_id=kwargs.pop("media_id", "238"),
+            source=kwargs.pop("source", Sources.TMDB.value),
+            media_type=media_type,
+            title="Item",
+            image="http://example.com/image.jpg",
+            **kwargs,
+        )
+
+    def test_update_from_metadata(self):
+        """Genres and score are copied; unknown TMDB score (0) becomes None."""
+        item = self._item()
+        item.update_from_metadata(MOVIE_METADATA)
+        item.refresh_from_db()
+        self.assertEqual(item.genres, ["Drama", "Crime"])
+        self.assertEqual(float(item.provider_score), 8.7)
+
+        item.update_from_metadata({"genres": None, "score": 0.0})
+        item.refresh_from_db()
+        self.assertEqual(item.genres, [])
+        self.assertIsNone(item.provider_score)
+
+    def test_update_from_metadata_skips_seasons(self):
+        """Seasons keep empty genres, the TV show holds them."""
+        item = self._item(MediaTypes.SEASON.value, season_number=1)
+        item.update_from_metadata(MOVIE_METADATA)
+        item.refresh_from_db()
+        self.assertEqual(item.genres, [])
+
+    @patch("app.models.Item.fetch_releases")
+    @patch("app.providers.services.get_media_metadata", return_value=MOVIE_METADATA)
+    def test_media_save_stores_metadata(self, _mock_metadata, _mock_releases):
+        """Tracking a new movie stores its genres and score."""
+        self.client.post(
+            reverse("media_save"),
+            {
+                "media_id": "238",
+                "source": Sources.TMDB.value,
+                "media_type": MediaTypes.MOVIE.value,
+                "status": Status.PLANNING.value,
+            },
+        )
+        item = Item.objects.get(media_id="238", media_type=MediaTypes.MOVIE.value)
+        self.assertEqual(item.genres, ["Drama", "Crime"])
+        self.assertEqual(float(item.provider_score), 8.7)
+
+    @patch("app.models.Item.fetch_releases")
+    @patch("app.providers.services.get_media_metadata", return_value=MOVIE_METADATA)
+    def test_sync_metadata_stores_metadata(self, _mock_metadata, _mock_releases):
+        """Manual metadata sync refreshes genres and score."""
+        item = self._item()
+        self.client.post(
+            reverse(
+                "sync_metadata",
+                kwargs={
+                    "source": Sources.TMDB.value,
+                    "media_type": MediaTypes.MOVIE.value,
+                    "media_id": "238",
+                },
+            ),
+        )
+        item.refresh_from_db()
+        self.assertEqual(item.genres, ["Drama", "Crime"])
+
+    @patch("app.providers.services.get_media_metadata")
+    def test_backfill_command(self, mock_metadata):
+        """Backfill fills items without genres and skips the rest."""
+        missing = self._item()
+        failing = self._item(media_id="404")
+        filled = self._item(media_id="1", genres=["Comedy"])
+        season = self._item(MediaTypes.SEASON.value, season_number=1)
+        manual = self._item(source=Sources.MANUAL.value, media_id="m1")
+
+        def metadata(media_type, media_id, source):  # noqa: ARG001
+            if media_id == "404":
+                msg = "not found"
+                raise services.ProviderAPIError(source, msg)
+            return MOVIE_METADATA
+
+        mock_metadata.side_effect = metadata
+        logger = "app.management.commands.backfill_item_metadata"
+        with self.assertLogs(logger, level="ERROR"):
+            call_command("backfill_item_metadata", stdout=StringIO())
+
+        missing.refresh_from_db()
+        self.assertEqual(missing.genres, ["Drama", "Crime"])
+        self.assertEqual(float(missing.provider_score), 8.7)
+        called_ids = {call.args[1] for call in mock_metadata.call_args_list}
+        self.assertEqual(called_ids, {missing.media_id, failing.media_id})
+        for item in (filled, season, manual):
+            item.refresh_from_db()
+        self.assertEqual(filled.genres, ["Comedy"])
+        self.assertEqual(season.genres, [])
+        self.assertEqual(manual.genres, [])

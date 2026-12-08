@@ -82,6 +82,13 @@ class Item(CalendarTriggerMixin, models.Model):
     image = models.URLField()  # if add default, custom media entry will show the value
     season_number = models.PositiveIntegerField(null=True, blank=True)
     episode_number = models.PositiveIntegerField(null=True, blank=True)
+    genres = models.JSONField(default=list, blank=True)
+    provider_score = models.DecimalField(
+        max_digits=3,
+        decimal_places=1,
+        null=True,
+        blank=True,
+    )
 
     class Meta:
         """Meta options for the model."""
@@ -167,6 +174,15 @@ class Item(CalendarTriggerMixin, models.Model):
             if self.episode_number is not None:
                 name += f"E{self.episode_number}"
         return name
+
+    def update_from_metadata(self, metadata):
+        """Store genres and provider score; seasons and episodes use the TV show."""
+        if self.media_type in (MediaTypes.SEASON.value, MediaTypes.EPISODE.value):
+            return
+        self.genres = metadata.get("genres") or []
+        # TMDB returns 0 for unknown scores
+        self.provider_score = metadata.get("score") or None
+        self.save(update_fields=["genres", "provider_score"])
 
     @classmethod
     def generate_manual_id(cls):
@@ -1657,6 +1673,7 @@ class Season(Media):
                     "image": tv_metadata["image"],
                 },
             )
+            item.update_from_metadata(tv_metadata)
 
             tv = TV(
                 item=item,
