@@ -610,6 +610,7 @@
                             </div>
 
                             {# Lists #}
+                            {% if LISTS_ENABLED %}
                             <div x-data="{ listsOpen: false }">
                               <button class="p-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-full transition duration-300 cursor-pointer"
                                       title="Add to custom lists"
@@ -630,6 +631,7 @@
                                 </div>
                               </div>
                             </div>
+                            {% endif %}
 
                             {# History #}
                             <div x-data="{ historyOpen: false }">
