@@ -129,12 +129,12 @@
             {% include "app/icons/horizontal-sliders.svg" with classes="w-4 h-4 mr-2" %}
             <span>Filters</span>
             {% if active_filter_count %}
-              <span class="ml-2 px-1.5 min-w-5 rounded-full bg-indigo-600 text-xs text-white">{{ active_filter_count }}</span>
+              <span class="ml-2 px-2 rounded-full bg-indigo-600 text-xs text-white">{{ active_filter_count }}</span>
             {% endif %}
             {% include "app/icons/chevron-down.svg" with classes="w-4 h-4 ml-2" %}
           </button>
 
-          <div class="absolute z-10 mt-2 p-4 w-72 max-w-[calc(100vw-2rem)] bg-[#39404b] rounded-md shadow-lg border border-gray-700"
+          <div class="absolute z-10 mt-2 p-4 w-64 bg-[#39404b] rounded-md shadow-lg border border-gray-700"
                x-cloak
                x-show="open"
                @click.outside="open = false"
@@ -153,7 +153,6 @@
                            name="genre"
                            value="{{ genre }}"
                            form="filter-form"
-                           class="accent-indigo-600"
                            {% if genre in list_filters.genres %}checked{% endif %}>
                     {{ genre }}
                   </label>
@@ -265,6 +264,7 @@
               <th class="p-2 text-center">Status</th>
               {% if media_type in START_DATE_MEDIA_TYPES %}<th class="p-2 text-center">Started</th>{% endif %}
               <th class="p-2 text-center">Finished</th>
+              <th class="p-2">Review</th>
             </tr>
           </thead>
           <tbody>

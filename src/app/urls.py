@@ -88,4 +88,10 @@ urlpatterns = [
     path("statistics", views.statistics, name="statistics"),
     path("journal", views.journal, name="journal"),
     path("serviceworker.js", views.service_worker, name="service_worker"),
+    # last, so literal three-segment routes above take precedence
+    path(
+        "<str:username>/<media_type:media_type>/<int:media_pk>",
+        views.public_media,
+        name="public_media",
+    ),
 ]

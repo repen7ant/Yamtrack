@@ -779,3 +779,90 @@ class MediaListFiltersTests(TestCase):
         )
         titles = sorted(media.item.title for media in response.context["media_list"])
         self.assertEqual(titles, ["Airplane!", "Unscored"])
+
+
+@override_settings(ALLOWED_MEDIA_TYPES=FORK_MEDIA_TYPES)
+@patch(
+    "app.providers.services.get_media_metadata",
+    return_value={"synopsis": "A mafia family.", "score": 8.7, "score_count": 2000},
+)
+class PublicEntryTests(TestCase):
+    """Read-only entry page with the owner's review for guests."""
+
+    def setUp(self):
+        """Create a public owner with a reviewed movie and another user."""
+        self.owner = get_user_model().objects.create_user(
+            username="owner",
+            profile_private=False,
+        )
+        self.other = get_user_model().objects.create_user(
+            username="other",
+            profile_private=False,
+        )
+        [self.movie] = Movie.objects.bulk_create(
+            [
+                Movie(
+                    item=Item.objects.create(
+                        media_id="238",
+                        source=Sources.TMDB.value,
+                        media_type=MediaTypes.MOVIE.value,
+                        title="The Godfather",
+                        image="none.jpg",
+                        genres=["Crime", "Drama"],
+                    ),
+                    user=self.owner,
+                    status=Status.COMPLETED.value,
+                    score=9,
+                    notes="Great family saga.",
+                ),
+            ],
+        )
+
+    def entry_url(self, username="owner", media_type="movie", pk=None):
+        """Return the public entry URL."""
+        return reverse(
+            "public_media",
+            args=[username, media_type, pk or self.movie.pk],
+        )
+
+    def test_guest_sees_review_without_edit_actions(self, _mock_metadata):
+        """Guests see score, review and synopsis, but no editing links."""
+        response = self.client.get(self.entry_url())
+        self.assertContains(response, "Great family saga.")
+        self.assertContains(response, "The Godfather")
+        self.assertContains(response, "A mafia family.")
+        for edit_url in ("track_modal", "history_modal", "media_save", "/details/"):
+            self.assertNotContains(response, edit_url)
+
+    def test_provider_error_still_renders(self, mock_metadata):
+        """The page falls back to stored data when the provider fails."""
+        mock_metadata.side_effect = services.ProviderAPIError("tmdb", "down")
+        response = self.client.get(self.entry_url())
+        self.assertContains(response, "Great family saga.")
+
+    def test_private_profile_404(self, _mock_metadata):
+        """Private profiles don't expose entries."""
+        self.owner.profile_private = True
+        self.owner.save()
+        self.assertEqual(self.client.get(self.entry_url()).status_code, 404)
+
+    def test_other_users_entry_404(self, _mock_metadata):
+        """An entry can't be read through another user's URL."""
+        response = self.client.get(self.entry_url(username="other"))
+        self.assertEqual(response.status_code, 404)
+
+    def test_hidden_media_type_404(self, _mock_metadata):
+        """Media types outside ALLOWED_MEDIA_TYPES have no entry pages."""
+        response = self.client.get(self.entry_url(media_type="game"))
+        self.assertEqual(response.status_code, 404)
+
+    def test_list_links_guests_to_entry_page(self, _mock_metadata):
+        """Guests are linked to the entry page, the owner to the details page."""
+        list_url = reverse("medialist", args=["owner", "movie"])
+        for layout in ("grid", "table"):
+            response = self.client.get(list_url, {"layout": layout})
+            self.assertContains(response, f'href="{self.entry_url()}"')
+            self.assertNotContains(response, "/details/")
+        self.client.force_login(self.owner)
+        response = self.client.get(list_url, {"layout": "grid"})
+        self.assertNotContains(response, f'href="{self.entry_url()}"')

@@ -30,7 +30,7 @@
     </td>
     <td class="p-2 pe-8 font-medium">
       <div class=" flex justify-between items-center">
-        <a href="{{ media.item|media_url }}"
+        <a href="{% entry_url media.item media %}"
            class="hover:text-indigo-400 transition-colors line-clamp-1">{{ media.item }}</a>
 
         {% if media.repeats > 1 %}
@@ -84,5 +84,17 @@
         <span class="text-gray-500">-</span>
       </td>
     {% endif %}
+
+    <td class="p-2 min-w-40 max-w-md">
+      {% if media.notes %}
+        <p class="text-sm text-gray-300"
+           x-data="{ expanded: false }"
+           :class="expanded ? '' : 'line-clamp-2'"
+           title="Click to expand"
+           @click.stop="expanded = !expanded">{{ media.notes|linebreaksbr }}</p>
+      {% else %}
+        <span class="text-gray-500">-</span>
+      {% endif %}
+    </td>
   </tr>
 {% endfor %}

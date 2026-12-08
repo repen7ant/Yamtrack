@@ -292,6 +292,45 @@ def media_list(request, username, media_type):
     return render(request, template_name, context)
 
 
+@login_not_required
+@require_GET
+def public_media(request, username, media_type, media_pk):
+    """Return a read-only page of one entry with its score, dates and review."""
+    target_user = get_object_or_404(User, username=username)
+    if (
+        request.user != target_user and target_user.profile_private
+    ) or media_type not in target_user.get_enabled_media_types():
+        msg = "Entry not found"
+        raise Http404(msg)
+
+    model = apps.get_model(app_label="app", model_name=media_type)
+    media = get_object_or_404(
+        model.objects.select_related("item"),
+        pk=media_pk,
+        user=target_user,
+    )
+    # only items in the user's list reach the provider, and responses are cached
+    try:
+        metadata = services.get_media_metadata(
+            media_type,
+            media.item.media_id,
+            media.item.source,
+            [media.item.season_number],
+        )
+    except services.ProviderAPIError:
+        metadata = {}
+
+    context = {
+        "media": media,
+        "metadata": metadata,
+        "genres": media.item.genres
+        or Item.normalize_genres(media_type, metadata.get("genres")),
+        "media_type": media_type,
+        "target_user": target_user,
+    }
+    return render(request, "app/public_media.html", context)
+
+
 @require_GET
 def media_search(request):
     """Return the media search page."""

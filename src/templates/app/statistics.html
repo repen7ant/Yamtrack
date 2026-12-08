@@ -91,7 +91,7 @@
 
   <div class="space-y-8">
     <!-- Statistics Cards -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-8">
+    <div class="grid grid-cols-1 {% if STATISTICS_PROGRESS_CARDS %}sm:grid-cols-2 xl:grid-cols-4{% endif %} gap-4 mb-8">
       {% if STATISTICS_PROGRESS_CARDS %}
       <div class="bg-[#2a2f35] rounded-lg p-6 flex items-center">
         <div class="bg-indigo-600/20 p-4 rounded-full mr-4">
@@ -122,7 +122,7 @@
         </div>
       </div>
       {% endif %}
-      <div class="bg-[#2a2f35] rounded-lg p-6 flex flex-wrap items-center gap-y-4 {% if not STATISTICS_PROGRESS_CARDS %}sm:col-span-2 xl:col-span-4{% endif %}">
+      <div class="bg-[#2a2f35] rounded-lg p-6 flex flex-wrap items-center gap-x-6 gap-y-4">
         <div class="bg-yellow-600/20 p-4 rounded-full mr-4">
           {% include "app/icons/ribbon.svg" with classes="w-8 h-8 text-yellow-400" %}
         </div>
@@ -137,7 +137,7 @@
           {% endif %}
         </div>
         {% if average_by_type %}
-          <div class="w-full sm:w-auto sm:ml-8 sm:pl-8 sm:border-l border-white/10 flex flex-wrap gap-x-6 gap-y-2">
+          <div class="pl-8 border-l border-white/5 flex flex-wrap gap-x-6 gap-y-2">
             {% for average in average_by_type %}
               <div>
                 <p class="text-2xl font-bold leading-tight">{{ average.average }}</p>

@@ -138,6 +138,19 @@ def media_type_readable(media_type):
     return MediaTypes(media_type).label
 
 
+@register.simple_tag(takes_context=True)
+def entry_url(context, item, media):
+    """Link guests to the read-only entry page, the owner to the details page."""
+    target_user = context.get("target_user")
+    request = context.get("request")
+    if target_user and media and request and request.user != target_user:
+        return reverse(
+            "public_media",
+            args=[target_user.username, item.media_type, media.id],
+        )
+    return media_url(item)
+
+
 @register.filter
 def media_type_readable_plural(media_type):
     """Return the readable media type in plural form."""
