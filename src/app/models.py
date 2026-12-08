@@ -367,7 +367,10 @@ class MediaManager(models.Manager):
             queryset = queryset.annotate(
                 calculated_start_date=models.Min(
                     "seasons__episodes__end_date",
-                    filter=models.Q(seasons__item__season_number__gt=0),
+                    filter=models.Q(
+                        seasons__item__season_number__gt=0,
+                        start_date_unknown=False,
+                    ),
                 ),
             )
             return queryset.order_by(
@@ -1029,6 +1032,9 @@ class BasicMedia(Media):
 class TV(Media):
     """Model for TV shows."""
 
+    # shows added before tracking began only have rating dates on episodes
+    start_date_unknown = models.BooleanField(default=False)
+
     tracker = FieldTracker()
 
     class Meta:
@@ -1109,6 +1115,8 @@ class TV(Media):
     @property
     def start_date(self):
         """Return the date of the first episode watched."""
+        if self.start_date_unknown:
+            return None
         dates = [
             season.start_date
             for season in self.seasons.all()
